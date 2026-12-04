@@ -137,7 +137,7 @@ def check_case_and_calendar(page, today, next_monday):
     steps = page.locator('#detail #caseSteps')
     expect(steps.get_by_role('checkbox', name='Techniker bestätigen')).to_be_visible()
     steps.get_by_role('checkbox', name='Techniker bestätigen').click()
-    steps.get_by_role('combobox', name='Art des Punkts').select_option('write')
+    steps.get_by_role('radio', name='Mail schreiben').check()
     steps.get_by_label('Empfänger').fill('Labor')
     steps.get_by_label('Betreff').fill('Termin bestätigen')
     steps.get_by_role('button', name='Punkt hinzufügen').click()
@@ -238,7 +238,7 @@ def check_live(browser, base):
     assert page.evaluate('store.map(m=>m.tags)') == [['Fokus', 'Vorgang: Messe 2027'], ['Wichtig', 'Vorgang: Messe 2027']]
     page.locator('#mail-a1').click()
     live_steps = page.locator('#detail #caseSteps')
-    live_steps.get_by_role('combobox', name='Art des Punkts').select_option('write')
+    live_steps.get_by_role('radio', name='Mail schreiben').check()
     live_steps.get_by_label('Empfänger').fill('anna@example.test')
     live_steps.get_by_label('Betreff').fill('Stand Messe')
     live_steps.get_by_role('button', name='Punkt hinzufügen').click()

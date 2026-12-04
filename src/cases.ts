@@ -111,7 +111,7 @@ export function initCases(options:Options){
     }
     const add=caseItemForm(item=>{
       update(x=>({...x,items:[...x.items,item]}))
-      view.querySelector<HTMLInputElement>('.checklist-add input:not([hidden])')?.focus()
+      view.querySelector<HTMLInputElement>('.case-step-form [aria-label="Neuer Checklistenpunkt"]')?.focus()
     })
     box.append(list,add)
 
