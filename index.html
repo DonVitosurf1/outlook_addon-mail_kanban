@@ -34,6 +34,7 @@
       <label class="search-box">
         <span class="search-icon" aria-hidden="true"></span>
         <input id="search" type="search" placeholder="Mails durchsuchen …" aria-label="Mails durchsuchen (Strg+F)">
+        <button type="button" id="saveView" class="semantic-toggle" hidden>Sicht merken</button>
         <button type="button" id="semanticToggle" class="semantic-toggle" aria-pressed="false" aria-label="≈ Bedeutung: Suche nach Sinn statt Wörtern" title="Sucht nach Bedeutung statt nach Wörtern (lokale Einbettungen)" hidden>≈ Bedeutung</button>
         <kbd aria-hidden="true">Strg F</kbd>
       </label>
@@ -46,6 +47,7 @@
           <summary>Werkzeuge</summary>
           <div class="tools-panel">
             <button id="paletteTrigger" aria-keyshortcuts="Control+K">Befehl suchen (Strg+K)</button>
+            <button id="quickStepsOpen" type="button">Schnellschritte</button>
             <button id="openSettings">Outlook und lokale KI</button>
             <button hidden id="projectTools">Ordner und Steckbriefe</button>
             <button id="setupOpen">Einrichtung</button>
@@ -158,6 +160,22 @@
            aria-controls="paletteList" aria-autocomplete="list" aria-expanded="true" autocomplete="off" autofocus>
     <div id="paletteList" role="listbox" aria-label="Verfügbare Befehle"></div>
     <p id="paletteEmpty" role="status" hidden>Kein passender Befehl gefunden.</p>
+  </dialog>
+  <dialog id="saveViewDialog" aria-labelledby="saveViewTitle">
+    <h2 id="saveViewTitle">Sicht merken</h2>
+    <label>Name <input id="saveViewName" type="text" maxlength="40" autocomplete="off"></label>
+    <p id="saveViewError"></p>
+    <form class="dialog-actions">
+      <button type="button" id="saveViewCancel">Abbrechen</button>
+      <button type="button" id="saveViewOk" class="primary">Speichern</button>
+    </form>
+  </dialog>
+  <dialog id="quickStepsDialog" aria-labelledby="quickStepsTitle">
+    <h2 id="quickStepsTitle">Schnellschritte</h2>
+    <div id="quickStepsBody"></div>
+    <form method="dialog" class="dialog-actions">
+      <button value="cancel">Schließen</button>
+    </form>
   </dialog>
   <dialog id="moveConfirm" aria-labelledby="moveHeading">
     <h2 id="moveHeading">Verschieben bestätigen</h2><p id="moveQuestion"></p>

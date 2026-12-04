@@ -163,6 +163,14 @@ button:focus-visible .folder-name { white-space: normal; overflow-wrap: anywhere
 .sidebar nav button[aria-pressed=true], .sidebar nav button[aria-pressed=true]:hover:not(:disabled) { background: var(--sun); color: var(--sun-ink); font-weight: 600; }
 .sidebar nav button b { font-weight: 500; font-variant-numeric: tabular-nums; color: var(--muted); }
 .sidebar nav button[aria-pressed=true] b { color: inherit; }
+#savedViews { display: flex; flex-direction: column; gap: .12rem; }
+.saved-view { display: flex; gap: .12rem; align-items: stretch; }
+.saved-view > button:first-child { flex: 1; width: auto; }
+.saved-view > button:last-child { flex: none; width: auto; }
+.quick-step-row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .35rem 0; }
+.quick-step-row select, .quick-step-row input { flex: 1; min-width: 8rem; }
+#quickStepsBody > label { display: grid; gap: .2rem; margin-top: .55rem; }
+#quickStepsBody > button { margin: .35rem .35rem 0 0; }
 .side-action { margin: .3rem .55rem; width: calc(100% - 1.1rem); color: var(--accent-ink); font-weight: 600; }
 .foot { padding: .6rem 1rem .8rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .8125rem; }
 .focus-section:has(#focusViews:empty), #sideActions:empty { display: none; }

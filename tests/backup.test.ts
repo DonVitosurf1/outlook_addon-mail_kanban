@@ -32,6 +32,12 @@ test('Eine erschöpfte Speicherquote lässt den Ausgangszustand intakt',()=>{
 test('Unlesbare native Optionen werden vor dem Wiederherstellen abgewiesen',()=>{
   assert.throws(()=>parseBackup(archive({'kanban-board-options-v1':'['})))
 })
+test('Schnellschritte müssen in der Sicherung eine Liste sein',()=>{
+  assert.throws(()=>parseBackup(archive({'mailboard-quick-steps-v1':'{}'})))
+})
+test('Eigene Sichten müssen in der Sicherung eine Liste sein',()=>{
+  assert.throws(()=>parseBackup(archive({'mailboard-saved-views-v1':'{}'})))
+})
 test('Unbekannte Schlüssel in der Sicherung werden nicht übernommen',()=>{
   const values={'kanban-board-options-v1':'{}','fremder-schlüssel':'pflanz'}
   const parsed=parseBackup(archive(values))
