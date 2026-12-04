@@ -24,23 +24,26 @@ pub fn enabled() -> bool {
     std::env::var_os("MAILBOARD_OUTLOOK_SERVER").is_some()
 }
 
-/// Läuft der Server und ist ansprechbar? Nach einem Timeout oder Absturz `false`,
-/// damit `run_helper` wieder den C#-Helfer nutzt.
-pub fn ready() -> bool {
-    SERVER.get().map_or(false, |client| client.alive())
+pub fn demo_mode() -> bool {
+    enabled() && std::env::var_os("MAILBOARD_SERVER_DEMO").is_some()
 }
 
-/// Startet den Server, wenn er angefordert ist. Schlägt der Start fehl, bleibt der
-/// Server aus und die App fällt auf den C#-Helfer zurück; der Grund steht im Protokoll.
+/// Demo-Befehle bleiben auch bei einem Serverausfall an die Demo-Quelle gebunden.
+pub fn use_server() -> bool {
+    demo_mode() || SERVER.get().is_some_and(Client::alive)
+}
+
+/// Startet den angeforderten Server und protokolliert Startfehler.
 pub fn try_start() {
     if !enabled() {
         return;
     }
     match start() {
         Ok(()) => eprintln!("[mailboard] Outlook-Server gestartet."),
-        Err(err) => eprintln!(
-            "[mailboard] Outlook-Server nicht gestartet, nutze den C#-Helfer: {err}"
-        ),
+        Err(err) if demo_mode() => eprintln!("[mailboard] Demo-Server nicht gestartet: {err}"),
+        Err(err) => {
+            eprintln!("[mailboard] Outlook-Server nicht gestartet, nutze den C#-Helfer: {err}")
+        }
     }
 }
 
@@ -50,8 +53,7 @@ fn start() -> Result<(), String> {
     if !script.is_file() {
         return Err(format!("Serverskript fehlt: {}", script.display()));
     }
-    let demo = std::env::var_os("MAILBOARD_SERVER_DEMO").is_some();
-    let client = Client::start(&python, &script, demo, timeout())?;
+    let client = Client::start(&python, &script, demo_mode(), timeout())?;
     SERVER
         .set(client)
         .map_err(|_| "Server läuft bereits.".to_string())
@@ -77,8 +79,11 @@ fn script_path() -> Result<PathBuf, String> {
         .join("mailboard_server.py"))
 }
 
-/// Führt einen Befehl über den Server aus (nur aufrufen, wenn `ready()`).
+/// Führt einen Befehl ausschließlich über den Server aus.
 pub fn call(args: Vec<String>) -> Result<String, String> {
+    if demo_mode() && !SERVER.get().is_some_and(Client::alive) {
+        return Err("Demo-Server nicht verfügbar. Bitte den Demo-Starter erneut ausführen.".into());
+    }
     SERVER
         .get()
         .ok_or_else(|| "Outlook-Server nicht gestartet.".to_string())?

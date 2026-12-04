@@ -56,7 +56,7 @@ Von Hand lässt es sich über diese Variablen steuern (vor dem Start von `Mail-B
 | `MAILBOARD_PYTHON=C:\Pfad\zu\python.exe` | Welches Python (z. B. die `python.exe` der vorhandenen venv aus der alten App). Vorgabe: `python` aus dem PATH |
 | `MAILBOARD_SERVER_SCRIPT=…\mailboard_server.py` | Pfad zum Skript. Vorgabe: `outlook-server\mailboard_server.py` neben der EXE |
 | `MAILBOARD_SERVER_DEMO=1` | Beispieldaten statt echtem Outlook (nur zum Prüfen der Mechanik) |
-| `MAILBOARD_SERVER_TIMEOUT=120` | Höchstwartezeit je Befehl in Sekunden. Nach Überschreitung gilt der Server als tot und die App fällt auf den C#-Helfer zurück |
+| `MAILBOARD_SERVER_TIMEOUT=120` | Höchstwartezeit je Befehl in Sekunden. Im Echtbetrieb übernimmt bei weiteren Befehlen der C#-Helfer. Im Demomodus erscheint eine Fehlermeldung. |
 
 Beispiel (PowerShell):
 
@@ -68,9 +68,14 @@ $env:MAILBOARD_PYTHON = "$env:LOCALAPPDATA\OutlookKanban\venv\Scripts\python.exe
 
 Voraussetzung für echtes Outlook: Python mit `pywin32` (`pip install pywin32`). Die venv der
 alten Python-App bringt das bereits mit – dann zeigt `MAILBOARD_PYTHON` einfach dorthin.
-Startet der Server nicht (Python fehlt, Skript fehlt), fällt die App auf den C#-Helfer zurück
+Startet der Server im Echtbetrieb nicht (Python fehlt, Skript fehlt), fällt die App auf den C#-Helfer zurück
 und schreibt den Grund ins Protokoll. Dasselbe gilt, wenn der Server später abstürzt oder bei
 einem Befehl das Zeitlimit überschreitet: Dann gilt er als tot und die App nutzt wieder den Helfer.
+
+Beim Start mit `Mail-Board-mit-Server.cmd demo` bleiben alle Postfachbefehle an den Demo-Server
+gebunden. Bei einem Ausfall meldet das Board einen Fehler. Für einen neuen Versuch die App
+schließen und denselben Demo-Starter erneut ausführen. Das separate Outlook-Testfenster ist
+in diesem Modus gesperrt.
 
 ## Rückwechsel
 

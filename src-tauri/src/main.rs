@@ -18,7 +18,7 @@ fn outlook_prefix(prefix: String) -> Result<(), String> {
 
 async fn run_helper(args: Vec<String>) -> Result<String, String> {
     // Versuchsweg: dauerhaft laufender Python-Server statt einer EXE je Befehl.
-    if outlook_source::ready() {
+    if outlook_source::use_server() {
         return tauri::async_runtime::spawn_blocking(move || {
             let _write_guard = desktop::WriteGuard::for_command(args.first())?;
             outlook_source::call(args)
@@ -204,6 +204,9 @@ async fn outlook_connect() -> Result<String, String> {
 /// und bleibt von Mail-Board-Outlook.exe unabhängig.
 #[tauri::command]
 async fn outlook_test_window() -> Result<(), String> {
+    if outlook_source::demo_mode() {
+        return Err("Das Outlook-Testfenster ist im Server-Demomodus deaktiviert.".into());
+    }
     #[cfg(windows)]
     {
         tauri::async_runtime::spawn_blocking(|| {
