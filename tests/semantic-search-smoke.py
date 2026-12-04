@@ -102,4 +102,5 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Quiet, directory=root / 'dist
         expect(page.locator('#subject')).to_have_text('Rechnung Strom')
         assert not errors, errors
         browser.close()
+    server.shutdown()  # sonst stirbt der Server-Thread beim Beenden mit Fehlermeldung (Exit 127)
 print('ok')

@@ -1,7 +1,7 @@
 import {strict as assert} from 'node:assert'
 import test from 'node:test'
 import {
-  addDays, briefing, briefingText, calendarEntries, caseMails, caseNameFromSubject, caseNameProblem, caseNames, caseTag, describeRhythm, dueRoutines, focusTarget,
+  addDays, briefing, briefingText, buildCaseItem, calendarEntries, caseMails, caseNameFromSubject, caseNameProblem, caseNames, caseTag, describeRhythm, dueRoutines, focusTarget,
   hasFocus, inTriageStep, isFocusCard, isoWeek, isoWeekday, knownCases, lastOccurrence, newSince, normalizeCase, normalizeRoutine,
   plannedField, routineDue, weekDays, weekStart, withTag, type Case, type Routine,
 } from '../src/planning-logic'
@@ -74,6 +74,18 @@ test('Routinen und Vorgänge aus dem Speicher werden geprüft und bereinigt',()=
   assert.equal(normalizeCase({name:'A,B',created:today,items:[]}),undefined)
   assert.deepEqual(normalizeCase({name:'Umzug',created:today,items:[{id:'1',text:'Kisten',done:true,due:'2026-11-21'},{id:'2',text:''},null]}),
     {name:'Umzug',created:today,items:[{id:'1',text:'Kisten',done:true,due:'2026-11-21'}]})
+  assert.deepEqual(normalizeCase({name:'Umzug',created:today,items:[
+    {id:'3',text:'An Labor: Termin',done:false,kind:'write',to:' Labor ',subject:' Termin ',mailId:'DEMO0003'},
+    {id:'4',text:'Alt',done:false,kind:'anders'},
+  ]}),{name:'Umzug',created:today,items:[
+    {id:'3',text:'An Labor: Termin',done:false,kind:'write',to:'Labor',subject:'Termin',mailId:'DEMO0003'},
+    {id:'4',text:'Alt',done:false},
+  ]})
+  assert.deepEqual(buildCaseItem({id:'w',kind:'write',to:' Müller ',subject:' Angebot '}),
+    {id:'w',text:'An Müller: Angebot',done:false,kind:'write',to:'Müller',subject:'Angebot'})
+  assert.equal(buildCaseItem({id:'w',kind:'write',subject:'  '}),undefined)
+  assert.deepEqual(buildCaseItem({id:'d',kind:'do',text:' Packen ',due:'2026-12-04'}),
+    {id:'d',text:'Packen',done:false,due:'2026-12-04'})
 })
 
 test('Vorgänge: Namen, Zuordnung über Kategorien und nur in Outlook bekannte Vorgänge',()=>{

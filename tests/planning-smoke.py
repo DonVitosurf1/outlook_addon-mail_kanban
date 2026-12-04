@@ -42,7 +42,7 @@ def check_focus(page):
 
 def check_triage(page):
     page.locator('#search').fill('Raum')
-    expect(page.locator('#summary')).to_have_text('1 von 14 Mails')
+    expect(page.locator('#summary')).to_contain_text('1 von 14 Mails')
     page.locator('#search').blur()
     page.keyboard.press('Control+t')
     banner = page.get_by_role('region', name='Morgen-Triage')
@@ -54,10 +54,13 @@ def check_triage(page):
     focus.get_by_role('button', name='In den Fokus').click()
     expect(page.locator('#mail-DEMO0008 .card-flags .flag-focus')).to_have_text('Fokus')
     expect(focus).to_have_count(0)
-    # Nur die fällige Wartende steht im ersten Schritt. Erledigen nimmt sie heraus.
-    expect(page.locator('#board .card')).to_have_count(1)
-    expect(banner).to_contain_text('1 Karte in diesem Schritt')
+    # Im ersten Schritt stehen die fällige Wartende und die Rückfrage mit eingetroffener Antwort. Erledigen nimmt sie heraus.
+    expect(page.locator('#board .card')).to_have_count(2)
+    expect(banner).to_contain_text('2 Karten in diesem Schritt')
     page.locator('#mail-DEMO0008').focus()
+    page.keyboard.press('4')
+    expect(banner).to_contain_text('1 Karte in diesem Schritt')
+    page.locator('#mail-DEMOSENT1').focus()
     page.keyboard.press('4')
     expect(banner).to_contain_text('Nichts zu tun in diesem Schritt')
     expect(banner.get_by_text('Ablage prüfen')).to_be_visible()
@@ -77,7 +80,7 @@ def check_triage(page):
     banner.get_by_role('button', name='Triage beenden').click()
     expect(banner).to_be_hidden()
     expect(page.locator('#search')).to_have_value('Raum')
-    expect(page.locator('#summary')).to_have_text('1 von 14 Mails')
+    expect(page.locator('#summary')).to_contain_text('1 von 14 Mails')
     # Das Beispielpostfach hält Triage-Zeitpunkt und Routinen nur im Speicher, das echte Profil bleibt unberührt.
     assert page.evaluate("[localStorage.getItem('mailboard-triage-last-v1'),localStorage.getItem('mailboard-routines-v1')]") == [None, None]
     page.locator('#search').fill('')
@@ -100,6 +103,7 @@ def check_case_and_calendar(page, today, next_monday):
     page.locator('#mail-DEMO0003').click(button='right')
     page.get_by_role('menu').get_by_role('menuitem', name='Vorgang zuordnen …').click()
     picker = page.get_by_role('dialog', name='Vorgang zuordnen')
+    picker.get_by_label('Vorhandener Vorgang').select_option(value='')
     picker.get_by_label('Name des neuen Vorgangs').fill('Wartung, Zentrifuge')
     picker.get_by_role('button', name='Zuordnen').click()
     expect(picker.get_by_role('alert')).to_contain_text('Komma')
@@ -129,6 +133,24 @@ def check_case_and_calendar(page, today, next_monday):
     # Mit Checkliste zeigt die Karte den Fortschritt statt des Vorgangs-Chips.
     expect(page.locator('#mail-DEMO0003 .card-progress')).to_contain_text('0/1')
     expect(page.locator('#mail-DEMO0003 .card-chip', has_text='Vorgang')).to_have_count(0)
+    page.locator('#mail-DEMO0003').click()
+    steps = page.locator('#detail #caseSteps')
+    expect(steps.get_by_role('checkbox', name='Techniker bestätigen')).to_be_visible()
+    steps.get_by_role('checkbox', name='Techniker bestätigen').click()
+    steps.get_by_role('combobox', name='Art des Punkts').select_option('write')
+    steps.get_by_label('Empfänger').fill('Labor')
+    steps.get_by_label('Betreff').fill('Termin bestätigen')
+    steps.get_by_role('button', name='Punkt hinzufügen').click()
+    expect(steps.get_by_role('checkbox', name='An Labor: Termin bestätigen')).to_be_visible()
+    expect(steps.get_by_role('button', name='Entwurf öffnen')).to_be_disabled()
+    steps.get_by_role('button', name='Mit dieser Mail abhaken').click()
+    expect(steps.get_by_role('checkbox', name='An Labor: Termin bestätigen')).to_have_count(0)
+    page.keyboard.press('Escape')
+    page.get_by_role('tab', name='Vorgänge').click()
+    expect(cases.get_by_text('2 von 2 Punkten erledigt')).to_be_visible()
+    expect(cases.get_by_text('Mit Mail abgehakt')).to_be_visible()
+    page.get_by_role('tab', name='Board').click()
+    expect(page.locator('#mail-DEMO0003 .card-progress')).to_contain_text('2/2')
 
     # Wiedervorlage in der nächsten Woche setzen und im Kalender per Drag-and-drop zwei Tage später legen.
     page.locator('#mail-DEMO0004').focus()
@@ -147,7 +169,7 @@ def check_case_and_calendar(page, today, next_monday):
     expect(cal.get_by_role('status')).to_contain_text('Wiedervorlage für „Rückfrage Bestellung 2026-118“')
     expect(cal.locator('.calendar-day').nth(2)).to_contain_text('Rückfrage Bestellung')
     page.get_by_role('tab', name='Board').click()
-    expect(page.locator('#mail-DEMO0003 .card-progress')).to_contain_text('1/1')
+    expect(page.locator('#mail-DEMO0003 .card-progress')).to_contain_text('2/2')
     wednesday = (dt.date.fromisoformat(next_monday) + dt.timedelta(days=2)).isoformat()
     page.locator('#focusViews button', has_text='Wiedervorlage').click()
     short = lambda day: dt.date.fromisoformat(day).strftime('%d.%m.')
@@ -170,6 +192,7 @@ window.__TAURI__={core:{invoke:async(name,args={})=>{
   if(name==='outlook_folders')return JSON.stringify(folders)
   if(name==='outlook_board')return JSON.stringify(window.store)
   if(name==='outlook_correspondence')return JSON.stringify({incoming:[],sent:[]})
+  if(name==='outlook_compose'){window.composed={to:args.to,subject:args.subject};return}
   if(name==='outlook_tags'){
     if(!window.batchActive)throw Error('Kategorien ohne Schreibstapel')
     const mail=window.store.find(m=>m.id===args.id)
@@ -208,10 +231,20 @@ def check_live(browser, base):
     page.locator('#paletteFilter').fill('Vorgang zuordnen')
     page.keyboard.press('Enter')
     picker = page.get_by_role('dialog', name='Vorgang zuordnen')
+    picker.get_by_label('Vorhandener Vorgang').select_option(value='')
     picker.get_by_label('Name des neuen Vorgangs').fill('Messe 2027')
     picker.get_by_role('button', name='Zuordnen').click()
     expect(page.locator('#caseViews button', has_text='Messe 2027')).to_contain_text('2')
     assert page.evaluate('store.map(m=>m.tags)') == [['Fokus', 'Vorgang: Messe 2027'], ['Wichtig', 'Vorgang: Messe 2027']]
+    page.locator('#mail-a1').click()
+    live_steps = page.locator('#detail #caseSteps')
+    live_steps.get_by_role('combobox', name='Art des Punkts').select_option('write')
+    live_steps.get_by_label('Empfänger').fill('anna@example.test')
+    live_steps.get_by_label('Betreff').fill('Stand Messe')
+    live_steps.get_by_role('button', name='Punkt hinzufügen').click()
+    live_steps.get_by_role('button', name='Entwurf öffnen').click()
+    expect(page.locator('#openError')).to_contain_text('Entwurf in Outlook geöffnet.')
+    assert page.evaluate('composed') == {'to': 'anna@example.test', 'subject': 'Stand Messe'}
     assert not errors, errors
     page.close()
 

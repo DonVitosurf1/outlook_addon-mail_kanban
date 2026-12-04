@@ -67,7 +67,10 @@ export class BoardLayout{
       this.redraw();Array.from(document.querySelectorAll<HTMLElement>('.lane')).find(l=>l.dataset.status===status)?.querySelector('button')?.focus()
     })
     toggle.className='column-toggle';toggle.setAttribute('aria-expanded',String(!collapsed))
-    toggle.setAttribute('aria-label',status+(collapsed?' ausklappen':' einklappen'))
+    const count=heading.querySelector('b')?.textContent||''
+    heading.querySelector('b')?.remove()
+    if(count)toggle.dataset.count=count
+    toggle.setAttribute('aria-label',status+(collapsed?' ausklappen':' einklappen')+(count?', '+count+(count==='1'?' Mail':' Mails'):''))
     toggle.append(...Array.from(heading.childNodes));heading.replaceChildren(toggle)
   }
   redraw:()=>void=()=>{}

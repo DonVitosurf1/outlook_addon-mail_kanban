@@ -23,12 +23,21 @@
         <option value="monitor">Zweitmonitor</option>
       </select>
     </label>
+    <label class="display-profile">
+      Farbschema
+      <select id="themeSelect">
+        <option value="system">Wie System</option>
+        <option value="light">Hell</option>
+        <option value="dark">Dunkel</option>
+      </select>
+    </label>
     <button id="cockpit-start" class="side-action">Start und Übersicht</button>
     <div class="foot">Kein Postfach verbunden</div>
   </aside>
 
   <main>
     <header class="toolbar">
+      <button type="button" id="navToggle" aria-controls="folders" aria-expanded="false">☰ Menü</button>
       <label class="search-box">
         <span class="search-icon" aria-hidden="true"></span>
         <input id="search" type="search" placeholder="Mails durchsuchen …" aria-label="Mails durchsuchen (Strg+F)">
@@ -133,6 +142,7 @@
       <p id="suggestionResult" role="status"></p>
       <button id="applySuggestion" hidden>Vorschlag übernehmen …</button>
     </section>
+    <section id="caseSteps" class="case-steps" aria-label="Vorgangsschritte" hidden></section>
     <section id="tasks" class="mail-tasks" aria-label="Aufgaben" hidden></section>
     <section id="similar" class="mail-similar" aria-label="Ähnliche Mails" hidden></section>
     <section id="analysis" aria-label="Lokale KI-Analyse"></section>

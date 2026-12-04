@@ -22,6 +22,7 @@ import { localDay } from './views-logic'
 import { initRoutines, markRoutine } from './routines'
 import { initCalendar } from './calendar'
 import { renderMailTasks } from './mail-tasks'
+import { renderCaseSteps } from './case-steps'
 import { caseLimits, initCaseSuggest } from './case-suggest'
 import { allCases, initCases, toggleCaseItem } from './cases'
 import { shortcutFor, type ShortcutAction } from './shortcuts'
@@ -30,6 +31,8 @@ import { loadCases, loadRoutines, skipFocus, updateCase, useSamplePlanning } fro
 import { CapacitiesSyncError, capacitiesMailRecord, capacitiesNoteMarkdown, capacitiesPageMarkdown, capacitiesPersonAddress, capacitiesPersonName, capacitiesStamp, capacitiesSupplement, capacitiesToken, capacitiesWebLinks, saveAtomicNote, saveCapacitiesMail, saveCapacitiesToken, saveMailAsNote, saveMailLinks, syncCaseToCapacities } from './capacities'
 import { useSampleFeedback } from './ai-feedback'
 import { initTabs } from './tabs'
+import { initNavToggle } from './nav-toggle'
+import { initTheme } from './theme'
 import { initSetup, type OffBoardMail, type SetupFolder } from './setup'
 import './setup-outliers'
 import './setup-refine'
@@ -40,15 +43,20 @@ import {element as tag} from './dom'
 
 type Counter='filed'|'followed_up'|'snoozed'
 type Field = 'note'|'followUp'|'snoozeUntil'
-type Mail = typeof demo[number] & {folderId?:string; folderPath?:string; hasStatus?:boolean; statusSince?:string; received?:string; note?:string; followUp?:string; snoozeUntil?:string; aiSummary?:string}
+type Mail = typeof demo[number] & {folderId?:string; folderPath?:string; hasStatus?:boolean; statusSince?:string; received?:string; note?:string; followUp?:string; snoozeUntil?:string; aiSummary?:string; needsReply?:boolean; deadline?:string}
 declare global { interface Window { __TAURI__?: {core:{invoke:Invoke}} } }
 const states = ['Offen','In Bearbeitung','Warten','Erledigt']
 /** Alter der Beispielmails in Stunden: einige frisch, einige Tage alt. */
 const demoAgesHours=[3,26,7,52,30,76,5,100,2,124,28,148,9,172]
+/** Zeigt die Stärken des Boards: Antwort nötig, Frist, Nachfassen, Notiz und ein Vorgang. Termine liegen in der Zukunft, damit nichts als fällig gilt. */
 function demoExtras(id:string):Partial<Mail>{
+  const inDays=(days:number)=>{const d=new Date();d.setDate(d.getDate()+days);return localDay(d)}
   switch(id){
-    case 'DEMO0004':return {tags:['Wichtig','Vorgang: Beschaffung Filterspitzen']}
+    case 'DEMO0001':return {needsReply:true}
+    case 'DEMO0003':return {note:'Zugang zum Labor am Samstag klären'}
+    case 'DEMO0004':return {deadline:inDays(3),tags:['Wichtig','Vorgang: Beschaffung Filterspitzen']}
     case 'DEMO0000':case 'DEMO0008':return {tags:['Wichtig','Vorgang: Beschaffung Filterspitzen']}
+    case 'DEMO0009':return {followUp:inDays(2)}
     default:return {}
   }
 }
@@ -837,6 +845,7 @@ function fillDetail(mail:Mail) {
   renderAnalysis(el('analysis'),mail,choices,isLive()?(text:string)=>draft(mail,'reply',text):undefined,
     async(tags:string[])=>{await change([mail.id],{kind:'tags',value:tags})})
   showTasks(mail)
+  renderCaseSteps(el('caseSteps'),mail,{cases:()=>allCases(mails),canCompose:isLive,compose:composeMail})
   fillCapacities(mail)
   renderSimilar(el('similar'),mail,{mails:()=>mails,open:pick})
   const suggest=el<HTMLButtonElement>('suggestFolder')
@@ -952,7 +961,7 @@ function render() {
   for(const status of states) {
     const lane=tag('section','');lane.className='lane';applyLaneColor(lane,status)
     const matches=visible.filter(m=>m.status===status)
-    const heading=tag('h3','');heading.append(tag('span',status),tag('b',String(matches.length)))
+    const heading=tag('h3','');heading.setAttribute('aria-level','2');heading.append(tag('span',status),tag('b',String(matches.length)))
     lane.append(heading,...views.cards(matches,card,status))
     if(!matches.length){const empty=tag('p','Keine Mails');empty.className='empty';lane.append(empty)}
     views.bindLane(lane,heading,status)
@@ -966,6 +975,15 @@ function render() {
 async function openOriginal(mail:Mail) {
   if(!isLive())return
   await exclusive(async()=>{await service!.invoke('outlook_open',{id:mail.id,folder:mail.folderId})})
+}
+/** Öffnet eine neue Mail in Outlook. Der Schreibpunkt bleibt offen. */
+async function composeMail(to:string,subject:string){
+  if(!isLive()||!service){notify('Für einen Outlook-Entwurf zuerst Outlook-Mails laden.');return}
+  await exclusive(async()=>{
+    const open=()=>service.invoke('outlook_compose',{to,subject})
+    if(pythonBoard==='live')await service.writeBatch(open);else await open()
+    notify('Entwurf in Outlook geöffnet.')
+  })
 }
 /** Öffnet einen Entwurf in Outlook. Wahr, wenn Outlook ihn geöffnet hat. */
 async function draft(mail:Mail,mode:string,text:string) {
@@ -1013,6 +1031,8 @@ async function start() {
   document.addEventListener('mailboard:planning',()=>render())
   const toggleItem=toggleCaseItem
   initTabs()
+  initNavToggle()
+  initTheme()
   setup=initSetup({mailbox:()=>mailbox,folders:()=>isLive()?folders as SetupFolder[]:[],learnerFolders,inbox:()=>isLive()?mails.filter(m=>m.id&&m.folderId&&isInInbox(m)) as OffBoardMail[]:[],service:()=>isLive()?service:undefined,
     confirm:(question,label)=>ask(document.body,question,label),
     moveMails:async(list,target,moved)=>{
@@ -1037,7 +1057,7 @@ async function start() {
     openCase:name=>cases?.open(name)})
   let publishing=false
   cases=initCases({getMails:()=>mails,selection:()=>views.selection(),canAssign:hasMailbox,assign,onPick:pick,showOnBoard:name=>views.showTag(caseTag(name)),
-    canPublish:isLive,publish:async name=>{
+    canCompose:isLive,compose:composeMail,canPublish:isLive,publish:async name=>{
       if(publishing)return
       publishing=true
       try{
@@ -1199,7 +1219,14 @@ async function start() {
   syncColors=colorSettings(parts.outlook,service,()=>isLive(),render)
   initDetailBar()
   dialog.onclose=()=>{suggestionVersion++;if(selected)readerTargets().get(selected.id)?.focus()}
-  search.oninput=()=>{if(!semantic?.active())render()}
+  // Bei großen Postfächern kostet jedes Neuzeichnen spürbar; dort wartet die Suche kurz auf das Tippende.
+  let searchTimer=0
+  search.oninput=()=>{
+    if(semantic?.active())return
+    clearTimeout(searchTimer)
+    if(mails.length<1000)render()
+    else searchTimer=window.setTimeout(()=>{if(!semantic?.active())render()},180)
+  }
   semantic=initSemanticSearch({mails:()=>mails,render,input:search,toggle:el<HTMLButtonElement>('semanticToggle')})
   views.setRelevance(()=>semantic?.relevance())
   undoButton.onclick=()=>void undo()

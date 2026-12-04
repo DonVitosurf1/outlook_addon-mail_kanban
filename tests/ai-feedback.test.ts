@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { FEEDBACK, VOTES, SKIPPED_TASKS, NO_MODEL, changeDegree, countDraft, countTasks, countFeedback, currentVote, editRatio, feedbackSummary, filingSource, oldestDay, qualityReport, useSampleFeedback, vote } from '../src/ai-feedback'
+import { FEEDBACK, VOTES, SKIPPED_TASKS, NO_MODEL, changeDegree, countDraft, countTasks, countFeedback, currentVote, editRatio, feedbackSummary, filingSource, modelComparisons, oldestDay, qualityReport, useSampleFeedback, vote } from '../src/ai-feedback'
 import { localDay } from '../src/views-logic'
 
 function storage(){
@@ -159,4 +159,15 @@ test('KI-Qualität: Trefferquote der letzten 30 Tage je Funktion und Modell, mit
   assert.equal(qualityReport(daysAgo(0)).csv.split('\n')[0],'Funktion;Modell;Treffer;Fehlgriffe;Quote;Trend')
   assert.match(report.csv,/Ablage: Regel;-;11;9;55 %;schlechter/)
   assert.doesNotMatch(report.csv,/Betreff|@/)
+  assert.deepEqual(report.comparisons,[])
+})
+
+test('Modellvergleich: je Funktion ab zwei Modellen mit genug Bewertungen, beste Quote zuerst, ohne Regeln und Bayes',()=>{
+  const row=(fn:string,label:string,model:string,ok:number,bad:number)=>({fn,label,model,ok,bad,rate:ok/(ok+bad),trend:'' as const})
+  assert.deepEqual(modelComparisons([
+    row('antwort_noetig','Antwort nötig','llama3:8b',11,7),row('antwort_noetig','Antwort nötig','qwen3:8b',28,6),
+    row('antwort_noetig','Antwort nötig','klein:1b',2,1),
+    row('ablage:Regel','Ablage: Regel',NO_MODEL,9,1),row('ablage:KI','Ablage: KI','qwen3:8b',5,5),
+    row('frist','Frist','qwen3:8b',4,0),row('frist','Frist','gemma:9b',4,0),
+  ]),['Antwort nötig: qwen3:8b 82 % (34) vor llama3:8b 61 % (18)','Frist: gemma:9b 100 % (4) vor qwen3:8b 100 % (4)'])
 })

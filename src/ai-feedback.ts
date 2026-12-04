@@ -132,7 +132,8 @@ export const QUALITY_MIN=4
 const QUALITY_HINT_RATE=0.7
 export type QualityTrend='besser'|'schlechter'|'gleich'|''
 export type QualityRow={fn:string;label:string;model:string;ok:number;bad:number;rate:number;trend:QualityTrend}
-export type QualityReport={rows:QualityRow[];hints:string[];csv:string}
+/** `comparisons`: je Funktion mit mindestens zwei Modellen (je ab QUALITY_MIN Bewertungen) ein Satz „A vor B“. */
+export type QualityReport={rows:QualityRow[];hints:string[];comparisons:string[];csv:string}
 
 const FUNCTION_LABELS:Record<string,string>={
   'ablage:Regel':'Ablage: Regel','ablage:Bayes':'Ablage: Bayes','ablage:Hybrid':'Ablage: Hybrid',
@@ -213,7 +214,26 @@ export function qualityReport(today=localDay()):QualityReport{
   const cell=(value:string)=>/[;"\n]/.test(value)?'"'+value.replace(/"/g,'""')+'"':value
   const lines=['Funktion;Modell;Treffer;Fehlgriffe;Quote;Trend']
   for(const row of rows)lines.push([row.label,row.model,String(row.ok),String(row.bad),percent(row.ok,row.bad)+' %',row.trend].map(cell).join(';'))
-  return {rows,hints,csv:lines.join('\n')}
+  return {rows,hints,comparisons:modelComparisons(rows),csv:lines.join('\n')}
+}
+
+/**
+ * Modellvergleich aus den Rückmeldungen: je Funktion die Modelle mit mindestens QUALITY_MIN Bewertungen, beste Quote zuerst.
+ * Zeilen ohne Modell (Regeln, Bayes) zählen nicht mit.
+ */
+export function modelComparisons(rows:readonly QualityRow[]):string[]{
+  const byFunction=new Map<string,QualityRow[]>()
+  for(const row of rows){
+    if(row.model===NO_MODEL||row.ok+row.bad<QUALITY_MIN)continue
+    byFunction.set(row.label,[...(byFunction.get(row.label)??[]),row])
+  }
+  const lines:string[]=[]
+  for(const [label,models] of byFunction){
+    if(models.length<2)continue
+    models.sort((a,b)=>b.rate-a.rate||(b.ok+b.bad)-(a.ok+a.bad)||a.model.localeCompare(b.model,'de'))
+    lines.push(label+': '+models.map(row=>row.model+' '+percent(row.ok,row.bad)+' % ('+(row.ok+row.bad)+')').join(' vor '))
+  }
+  return lines.sort((a,b)=>a.localeCompare(b,'de'))
 }
 
 /** Wörter für den Vergleich: Leerraum zählt nicht, Groß- und Kleinschreibung schon. */

@@ -86,6 +86,8 @@ npm run portable
 | `dotnet run --project outlook-test/tests/OutlookContracts.csproj` | C#-Helfer mit simuliertem Outlook, erfordert .NET SDK 8 für den Test |
 | `python tests/live-board-smoke.py` | Regulärer Boardablauf mit simuliertem Desktop-Adapter, Bestätigung, Auffrischen und Undo |
 | `python tests/board-keyboard-smoke.py` | Tastaturbedienung und Layout bis zur Mindestfenstergröße |
+| `python tests/theme-smoke.py` | Farbschema Wie System, Hell und Dunkel: Umschalten, Speicherung nach dem Neuladen, Rückkehr zum System |
+| `python tests/a11y-smoke.py` | Barrierefreiheit mit axe-core: Board, Dialoge und Ansichten in Hell, Dunkel und schmalem Fenster; ernste Verstöße lassen den Test fehlschlagen |
 | `python tests/planning-smoke.py` | Morgen-Triage auf dem Board, Fokus, Routinen, Wochenkalender und Vorgänge, auch mit simuliertem Outlook |
 
 Weitere Browsertests unter `tests/` prüfen Morgen-Triage und Aufräumen, die Ordnerunterteilung, Projektabschluss und Rücknahme sowie Kartenaktionen und Antwortverfolgung. Unter Windows prüft [window-reopen.ps1](tests/window-reopen.ps1) das Wiederöffnen des Programmfensters.

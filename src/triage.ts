@@ -79,6 +79,7 @@ export function initTriage(options:Options){
     if(!active)return
     if(completed)rememberTriage(options.isLive())
     active=false;banner.hidden=true;banner.replaceChildren()
+    document.getElementById('board')?.classList.remove('triage-empty')
     options.views.setExtraFilter(undefined)
     if(saved)options.views.restoreView(saved)
     undoScope?.();saved=undefined;undoScope=undefined
@@ -159,6 +160,7 @@ export function initTriage(options:Options){
     const count=options.getMails().filter(predicate()).length
     const head=make('div');head.className='triage-head'
     const title=make('h2',info.title);title.tabIndex=-1
+    document.getElementById('board')?.classList.toggle('triage-empty',count===0)
     const counter=make('p',count===0?'Nichts zu tun in diesem Schritt':count===1?'1 Karte in diesem Schritt':count+' Karten in diesem Schritt');counter.setAttribute('aria-live','polite')
     head.append(make('p','Morgen-Triage · Schritt '+(step+1)+' von '+triageSteps.length),title,counter)
     const actions=make('div');actions.className='triage-actions'

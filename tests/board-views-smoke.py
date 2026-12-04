@@ -2,6 +2,7 @@ from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from threading import Thread
 from functools import partial
 from pathlib import Path
+import os
 import shutil
 from playwright.sync_api import sync_playwright,expect
 server=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=Path(__file__).resolve().parents[1]/'dist'))
@@ -48,7 +49,7 @@ def blank_drop(page,card,target,group=False):
  page.mouse.up()
 
 with sync_playwright() as pw:
- b=pw.chromium.launch(executable_path=shutil.which('chromium'),args=['--no-sandbox'])
+ b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'),args=['--no-sandbox'])
  p=b.new_page(viewport={'width':1280,'height':800})
  p.add_init_script("localStorage.setItem('board.layout.intro','1')")
  errors=[]
@@ -87,7 +88,7 @@ with sync_playwright() as pw:
  view_controls(p).get_by_label('Gruppierung',exact=True).select_option('tag');close_views(p);expect(p.locator('.group-label').first).to_be_visible()
  p.locator('.group-label button').first.click()
  expect(p.locator('.group-label button').first).to_have_attribute('aria-expanded','false')
- view_controls(p).get_by_label('Benannte Sicht').select_option('undated');close_views(p);expect(p.locator('#summary')).to_contain_text('3 von 14')
+ view_controls(p).get_by_label('Benannte Sicht').select_option('undated');close_views(p);expect(p.locator('#summary')).to_contain_text('1 von 14')
  p.locator('#search').fill('unfindbarer text')
  expect(p.locator('.card')).to_have_count(0)
  view_controls(p).get_by_role('button',name='Zurücksetzen').click()
@@ -97,7 +98,7 @@ with sync_playwright() as pw:
  a.focus();p.keyboard.press('Shift+Space')
  expect(p.get_by_role('complementary',name='Kurzvorschau')).to_contain_text('Angebot Pipettenspitzen')
  p.keyboard.press('ArrowDown')
- expect(p.get_by_role('complementary',name='Kurzvorschau')).to_contain_text('Raumplanung')
+ expect(p.get_by_role('complementary',name='Kurzvorschau')).to_contain_text('Messdaten')
  p.keyboard.press('Escape')
  expect(p.get_by_role('complementary',name='Kurzvorschau')).to_have_count(0)
  p.get_by_role('button',name='Offen einklappen').click()

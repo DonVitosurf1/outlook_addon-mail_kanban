@@ -1,7 +1,8 @@
 /** Vorgänge bündeln Mails über die Outlook-Kategorie „Vorgang: Name“. Checkliste und Notiz liegen lokal. */
 import {ask} from './data-settings'
+import {caseItemForm} from './case-steps'
 import {caseMails, caseNameProblem, caseProgress, caseTag, knownCases, type Case} from './planning-logic'
-import {loadCases, newId, saveCases, updateCase} from './planning-store'
+import {loadCases, saveCases, updateCase} from './planning-store'
 import {currentView, showView, viewPanel} from './tabs'
 import {localDay, type ViewMail} from './views-logic'
 import {element as make, button} from './dom'
@@ -16,6 +17,9 @@ type Options = {
   /** Nur mit echtem Postfach. Legt die Capacities-Seite an oder aktualisiert die Aufgaben. */
   canPublish?():boolean
   publish?(name:string):Promise<void>
+  /** Nur mit verbundenem Outlook. Öffnet eine neue Mail für einen Schreibpunkt. */
+  canCompose?():boolean
+  compose?(to:string,subject:string):Promise<void>
 }
 
 function labelled(text:string,field:HTMLElement){const label=make('label',text);label.append(field);return label}
@@ -90,21 +94,25 @@ export function initCases(options:Options){
       const text=make('label');text.append(done,' '+item.text)
       const due=make('input');due.type='date';due.value=item.due||'';due.setAttribute('aria-label','Termin für „'+item.text+'“')
       due.onchange=()=>update(x=>{const i=x.items.find(i=>i.id===item.id);if(i){if(due.value)i.due=due.value;else delete i.due};return x})
-      row.append(text,due,button('Entfernen',()=>update(x=>({...x,items:x.items.filter(i=>i.id!==item.id)}))))
+      row.append(text,due)
+      if(item.kind==='write'&&options.compose){
+        const live=!!options.canCompose?.()
+        const draft=button('Entwurf öffnen',()=>{
+          draft.disabled=true
+          void options.compose!(item.to||'',item.subject||item.text).finally(()=>{draft.disabled=!options.canCompose?.()})
+        },'Entwurf öffnen: '+(item.subject||item.text))
+        draft.disabled=!live
+        draft.title=live?'Öffnet eine neue Mail in Outlook.':'Entwürfe gibt es nur im Outlook-Postfach.'
+        row.append(draft)
+      }
+      if(item.mailId)row.append(make('span','Mit Mail abgehakt'))
+      row.append(button('Entfernen',()=>update(x=>({...x,items:x.items.filter(i=>i.id!==item.id)}))))
       list.append(row)
     }
-    const add=make('form');add.className='checklist-add'
-    const text=make('input');text.maxLength=200;text.setAttribute('aria-label','Neuer Checklistenpunkt');text.placeholder='Neuer Punkt'
-    const due=make('input');due.type='date';due.setAttribute('aria-label','Termin für den neuen Punkt')
-    const submit=make('button','Punkt hinzufügen');submit.type='submit'
-    add.append(text,due,submit)
-    add.onsubmit=event=>{
-      event.preventDefault()
-      if(!text.value.trim())return
-      const item={id:newId(),text:text.value.trim(),done:false,...(due.value?{due:due.value}:{})}
+    const add=caseItemForm(item=>{
       update(x=>({...x,items:[...x.items,item]}))
-      view.querySelector<HTMLInputElement>('.checklist-add input')?.focus()
-    }
+      view.querySelector<HTMLInputElement>('.checklist-add input:not([hidden])')?.focus()
+    })
     box.append(list,add)
 
     box.append(make('h4','Mails'))
@@ -148,7 +156,7 @@ export function initCases(options:Options){
     const title=make('h2','Vorgänge');title.id='casesTitle'
     const current=cases.find(c=>same(c.name,chosen))
     const nav=make('nav');nav.className='case-list';nav.setAttribute('aria-label','Vorgänge')
-    if(!cases.length)nav.append(make('p','Noch keine Vorgänge. Ein Vorgang bündelt Mails über die Kategorie „Vorgang: Name“ und führt eine Checkliste.'))
+    if(!cases.length)nav.append(make('p','Noch keine Vorgänge. Ein Vorgang bündelt Mails über die Kategorie „Vorgang: Name“ und führt eine Checkliste. Beispiel: „Umzug Labor 2“ mit den Punkten Angebot einholen, Termin abstimmen, Kisten packen.'))
     for(const c of cases){
       const p=caseProgress(c),count=caseMails(mails,c.name).length
       const item=button(c.name+' · '+count+' Mails'+(p.total?' · '+p.done+'/'+p.total:'')+(c.closed?' · abgeschlossen':''),()=>{chosen=c.name;render()})

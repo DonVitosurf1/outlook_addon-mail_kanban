@@ -4,6 +4,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
+import os
 import shutil
 from playwright.sync_api import sync_playwright,expect
 
@@ -48,7 +49,7 @@ def drag_to_blank(p,source,target):
 
 try:
  with sync_playwright() as pw:
-  browser=pw.chromium.launch(executable_path=shutil.which('chromium'))
+  browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'))
   p=browser.new_page(viewport={'width':1440,'height':900},timezone_id='Europe/Berlin')
   p.add_init_script("localStorage.setItem('board.layout.intro','1')")
   p.clock.set_fixed_time(datetime(2026,11,21,12,0,tzinfo=timezone.utc))

@@ -47,6 +47,13 @@ def check_bar(page, base_url):
     expect(field).to_have_count(0)
     expect(detail).to_be_visible()
     expect(page.locator('#detail [data-act=snoozeUntil]')).to_be_focused()
+    detail.locator('#body').click()
+    expect(detail).to_be_visible()
+    bounds = detail.bounding_box()
+    assert bounds['x'] > 1
+    page.mouse.click(bounds['x'] - 1, bounds['y'] + bounds['height'] / 2)
+    expect(detail).to_be_hidden()
+    expect(page.locator('#mail-DEMO0000')).to_be_focused()
 
 
 if __name__ == '__main__':

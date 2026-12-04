@@ -72,7 +72,7 @@ export function initRoutines(options:Options){
     const title=make('h2','Routinen');title.id='routinesTitle'
     const intro=make('p','Routinen erinnern an wiederkehrende Arbeit. Eine verpasste Routine bleibt fällig, bis du sie abhakst. Fällige Routinen stehen im Briefing der Morgen-Triage, in Start und im Wochenkalender.')
     const list=make('ul');list.className='planning-list'
-    if(!routines.length)list.append(make('li','Noch keine Routinen angelegt.'))
+    if(!routines.length)list.append(make('li','Noch keine Routinen angelegt. Beispiel: „Wartende Mails prüfen“, jeden Montag, verknüpft mit der Ansicht „Warten“.'))
     for(const routine of routines){
       const state=routineDue(routine,today)
       const item=make('li')

@@ -132,7 +132,26 @@ export function normalizeRoutine(value:unknown):Routine|undefined{
 }
 
 // ---------- Vorgänge ----------
-export type CaseItem = {id:string; text:string; done:boolean; due?:string; capacitiesId?:string}
+export type CaseItemKind = 'do' | 'write'
+/** `kind` fehlt bei älteren Punkten und bedeutet Erledigen. Ein Schreibpunkt trägt Empfänger und Betreff. `mailId` merkt die Mail, mit der er abgehakt wurde. */
+export type CaseItem = {id:string; text:string; done:boolean; due?:string; capacitiesId?:string; kind?:CaseItemKind; to?:string; subject?:string; mailId?:string}
+const itemLine=(value:unknown,max:number)=>{
+  if(typeof value!=='string')return ''
+  return value.replace(/[\r\n]+/g,' ').trim().slice(0,max)
+}
+/** Baut einen Checklistenpunkt. Leer geliefert, wenn Erledigen keinen Text oder Schreiben keinen Betreff hat. */
+export function buildCaseItem(input:{id:string; kind:CaseItemKind; text?:string; to?:string; subject?:string; due?:string}):CaseItem|undefined{
+  const due=input.due&&/^\d{4}-\d{2}-\d{2}$/.test(input.due)?input.due:undefined
+  if(input.kind==='write'){
+    const subject=itemLine(input.subject,255),to=itemLine(input.to,320)
+    if(!subject)return
+    const text=itemLine(to?`An ${to}: ${subject}`:subject,400)
+    return {id:input.id,text,done:false,kind:'write',subject,...(to?{to}:{}),...(due?{due}:{})}
+  }
+  const text=itemLine(input.text,200)
+  if(!text)return
+  return {id:input.id,text,done:false,...(due?{due}:{})}
+}
 export type Case = {name:string; created:string; closed?:string; note?:string; items:CaseItem[]; capacitiesId?:string}
 export function caseTag(name:string){return CASE_PREFIX+name}
 export function caseNames(mail:Pick<ViewMail,'tags'>){
@@ -184,6 +203,11 @@ export function normalizeCase(value:unknown):Case|undefined{
     if(isDay(i.due))item.due=i.due
     const taskId=objectId(i.capacitiesId)
     if(taskId)item.capacitiesId=taskId
+    const subject=itemLine(i.subject,255),to=itemLine(i.to,320),mailId=itemLine(i.mailId,200)
+    if(i.kind==='write'){item.kind='write';item.subject=subject||item.text.slice(0,255)}
+    else if(subject)item.subject=subject
+    if(to)item.to=to
+    if(mailId)item.mailId=mailId
     return [item]
   })
   const result:Case={name:c.name.trim(),created:c.created,items}

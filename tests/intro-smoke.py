@@ -85,4 +85,5 @@ if __name__ == "__main__":
             check(page, f"http://127.0.0.1:{server.server_port}/")
             assert not errors, errors
             browser.close()
+        server.shutdown()  # sonst stirbt der Server-Thread beim Beenden gelegentlich mit Exit 127
     print("intro-smoke ok")

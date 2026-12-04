@@ -150,7 +150,7 @@ try:
         expect(page.locator('#mail-d2')).to_have_count(0)
         page.evaluate("resumeRead()")
         expect(page.locator('#mail-d2')).to_have_count(0)
-        expect(page.locator('#summary')).to_have_text('1 von 1 Mails')
+        expect(page.locator('#summary')).to_contain_text('1 von 1 Mails')
         assert not errors, errors
         print("OK: Polling mit Fokus, Texteingabe, Mehrfachauswahl und Scrollposition; expliziter Offen-Status nach beiden Gruppendrops und Undo.")
         browser.close()

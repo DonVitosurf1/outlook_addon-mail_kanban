@@ -9,6 +9,21 @@ from threading import Thread
 from playwright.sync_api import expect, sync_playwright
 
 
+def open_nav(page):
+    """Schmales Fenster: Die Seitenleiste mit „Bildschirmansicht“ ist eine Schublade hinter „Menü“."""
+    toggle = page.locator("#navToggle")
+    if toggle.is_visible() and toggle.get_attribute("aria-expanded") != "true":
+        toggle.click()
+        expect(toggle).to_have_attribute("aria-expanded", "true")
+
+
+def close_nav(page):
+    toggle = page.locator("#navToggle")
+    if toggle.is_visible() and toggle.get_attribute("aria-expanded") == "true":
+        toggle.click()
+        expect(toggle).to_have_attribute("aria-expanded", "false")
+
+
 def check_board(page, base_url, font_size):
     page.goto(base_url)
     page.locator('#moreTools summary').click()
@@ -35,6 +50,10 @@ def check_board(page, base_url, font_size):
     expect(search).to_be_focused()
     search.fill("Pipettenspitzen")
     expect(cards.first).to_be_visible()
+    nav_toggle = page.locator("#navToggle")
+    if nav_toggle.is_visible():  # schmales Fenster: die Seitenleiste ist eine Schublade
+        nav_toggle.click()
+        expect(nav_toggle).to_have_attribute("aria-expanded", "true")
     desktop_view = page.get_by_role("combobox", name="Bildschirmansicht")
     expect(desktop_view).to_have_value("laptop")
     subject = cards.first.locator("strong")
@@ -46,6 +65,9 @@ def check_board(page, base_url, font_size):
     expect(search).to_have_value("Pipettenspitzen")
     assert cards.evaluate_all("(rows) => rows.map(r => r.id)") == filtered_ids
     assert subject.evaluate("(el) => parseFloat(getComputedStyle(el).fontSize)") > laptop_size
+    if nav_toggle.is_visible():
+        nav_toggle.click()
+        expect(nav_toggle).to_have_attribute("aria-expanded", "false")
     search.fill("")
     cards.first.focus()
     page.keyboard.press("Space")
@@ -80,12 +102,15 @@ def check_board(page, base_url, font_size):
     expect(page.locator("#palette")).to_be_hidden()
 
     page.reload()
+    open_nav(page)
     expect(desktop_view).to_have_value("monitor")
     desktop_view.focus()
     desktop_view.press("Home")
     expect(desktop_view).to_have_value("laptop")
     page.reload()
+    open_nav(page)
     expect(desktop_view).to_have_value("laptop")
+    close_nav(page)
     page.evaluate("(size) => document.documentElement.style.fontSize = size", f"{font_size}px")
     trigger = page.locator("#moreTools summary")
     trigger.click()

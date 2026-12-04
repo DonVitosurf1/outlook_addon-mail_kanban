@@ -98,12 +98,17 @@ export function initCockpit(options: Options) {
   const dialog = element('dialog')
   dialog.id = 'cockpit-dialog'
   dialog.setAttribute('aria-labelledby','cockpit-title')
-  const close = button('Schließen', () => dialog.close())
+  const closeForm = element('form')
+  closeForm.method = 'dialog'
+  closeForm.className = 'dialog-tools'
+  const close = element('button', '×')
   close.className = 'close'
+  close.setAttribute('aria-label', 'Übersicht schließen')
+  closeForm.append(close)
   const title = element('h2')
   title.id = 'cockpit-title'
   const body = element('div')
-  dialog.append(close, title, body)
+  dialog.append(closeForm, title, body)
   document.body.append(dialog)
   const open = (next: Page) => {
     page = !options.hasMailbox()&&next!=='help'&&next!=='shortcuts'?'start':next
@@ -207,6 +212,11 @@ export function initCockpit(options: Options) {
       if(!report.rows.length)body.append(element('p','In den letzten 30 Tagen gibt es noch keine bewerteten Rückmeldungen.'))
       else{
         for(const hint of report.hints)body.append(element('p',hint))
+        if(report.comparisons.length){
+          const list=element('ul')
+          for(const line of report.comparisons)list.append(element('li',line))
+          body.append(element('h3','Modellvergleich'),list)
+        }
         const table=element('table');table.className='shortcut-table'
         table.append(element('caption','Letzte 30 Tage'))
         const head=element('tr')
@@ -271,7 +281,7 @@ export function initCockpit(options: Options) {
       startup.onchange=()=>remember(launchKey,startup.checked)
       const label=element('label');label.append(startup,' Diese Übersicht beim Start öffnen')
       body.append(label)
-      if(!preference(versionKey)){
+      if(!preference(versionKey)&&options.isLive()){
         const intro=element('p');intro.className='cockpit-note'
         intro.append('Mail-Board '+metadata.version+' lädt dein klassisches Outlook-Profil beim Start. ',
           button('Ausblenden',()=>{remember(versionKey,true);intro.remove()}))

@@ -34,6 +34,13 @@ def check_menu(page, base_url):
     page.keyboard.press('Enter')
     expect(menu).to_have_count(0)
     expect(page.locator('.lane').nth(2).locator('#mail-DEMO0000')).to_have_count(1)
+    # Der Wechsel nach „Warten“ fragt nach einer Nachfassfrist; ohne Frist weiter.
+    proposal = page.get_by_role('dialog', name='Nachfassen vorschlagen')
+    expect(proposal).to_be_visible()
+    assert proposal.get_by_label('Nachfassen am').input_value() > '2000', 'Vorschlag ohne Datum'
+    expect(proposal.get_by_role('button', name='Nachfassen setzen')).to_be_visible()
+    page.get_by_role('button', name='Nicht jetzt').click()
+    expect(page.locator('dialog[open]')).to_have_count(0)
     # Umschalt+F10 an der fokussierten Karte, Escape gibt den Fokus zurück.
     card = page.locator('#mail-DEMO0001')
     card.focus()

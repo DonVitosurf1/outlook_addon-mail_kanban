@@ -27,7 +27,7 @@ export function applyLaneColor(lane:HTMLElement,status:string){
   const color=colors.find(c=>c[0]===configured()[status])
   if(!color)return
   lane.style.setProperty('--accent','color-mix(in srgb, '+color[2]+' 62%, #111)')
-  lane.style.setProperty('--tint','color-mix(in srgb, '+color[2]+' 18%, white)')
+  lane.style.setProperty('--tint','color-mix(in srgb, '+color[2]+' 18%, var(--lane-base))')
 }
 export function colorSettings(mount:HTMLElement,board:LiveBoard|undefined,isLive:()=>boolean,render:()=>void){
   const section=document.createElement('details'),title=document.createElement('summary')
