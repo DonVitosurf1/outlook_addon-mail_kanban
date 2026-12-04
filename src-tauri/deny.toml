@@ -1,0 +1,6 @@
+# cargo-deny (.github/workflows/audit.yml): nur das Ziel, für das Mail-Board gebaut wird.
+[graph]
+targets = ["x86_64-pc-windows-msvc"]
+
+[advisories]
+version = 2
