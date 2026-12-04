@@ -145,6 +145,7 @@ def sample(browser, base):
     page.locator('#backDemo').click()
     expect(page.locator('.foot')).to_have_text('Beispielpostfach')
     page.locator('#mail-DEMO0000').click()
+    page.locator('#readerBoard > summary').click()
     page.locator('#folder').select_option('Posteingang')
     expect(page.locator('#mail-DEMO0000')).to_be_visible()
     page.locator('#suggestFolder').click()

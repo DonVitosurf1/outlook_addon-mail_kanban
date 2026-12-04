@@ -72,30 +72,55 @@
   </main>
 
   <dialog id="detail" aria-labelledby="subject" closedby="any">
-    <nav id="readerNav" aria-label="Mails durchblättern" hidden>
+    <header class="reader-title">
+      <div><small id="readerFolder"></small><h2 id="subject" tabindex="-1" autofocus></h2></div>
+      <nav id="readerNav" aria-label="Mails durchblättern" hidden>
         <button id="readerPrev" type="button" aria-label="Vorherige Mail" title="Vorherige Mail (←)">←</button>
         <span id="readerPosition" aria-live="polite"></span>
         <button id="readerNext" type="button" aria-label="Nächste Mail" title="Nächste Mail (→)">→</button>
       </nav>
-    <form method="dialog" class="dialog-tools"><button class="close" aria-label="Maildetails schließen">×</button></form>
-    <small class="dialog-label">Maildetails</small>
-    <h2 id="subject"></h2><p id="from"></p>
-    <div id="detailBar" class="detail-bar" role="toolbar" aria-label="Aktionen für diese Mail">
-      <button type="button" data-draft="reply" data-key="reply">Antworten</button>
-      <button type="button" data-draft="reply-all" data-key="reply-all">Allen antworten</button>
-      <button type="button" data-draft="forward">Weiterleiten</button>
+      <form method="dialog"><button class="close" aria-label="Maildetails schließen">×</button></form>
+    </header>
+    <div class="reader-layout">
+    <div class="reader-message">
+      <div class="reader-envelope">
+        <span id="readerAvatar" aria-hidden="true"></span>
+        <div class="reader-sender"><strong id="from"></strong><small id="readerRecipient"></small><time id="readerDate"></time></div>
+        <div class="reader-replies detail-bar" role="group" aria-label="Antworten und Weiterleiten">
+          <button type="button" data-draft="reply" data-key="reply" aria-label="Antworten">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4-6 6 6 6M3 10h10a8 8 0 0 1 8 8v2"/></svg>
+          </button>
+          <button type="button" data-draft="reply-all" data-key="reply-all" aria-label="Allen antworten">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 4-6 6 6 6m6-12-6 6 6 6M8 10h6a8 8 0 0 1 8 8v2"/></svg>
+          </button>
+          <button type="button" data-draft="forward" aria-label="Weiterleiten">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4 6 6-6 6m6-6H11a8 8 0 0 0-8 8v2"/></svg>
+          </button>
+        </div>
+      </div>
+      <p id="detailBarNote" class="field-hint"></p>
+      <div id="readerTags" aria-label="Kategorien"></div>
+      <article id="body"></article><div id="attachments"></div>
+      <button hidden id="openOriginal">In Outlook öffnen</button><p id="openError" role="status"></p>
+      <details id="readerHistory" hidden><summary id="readerHistoryTitle"></summary><div id="readerHistoryRows"></div></details>
+      <details id="readerFiles" hidden><summary id="readerFilesTitle"></summary><ul id="readerFileRows"></ul></details>
+    </div>
+    <details class="reader-board" id="readerBoard">
+    <summary>Im Board · <span id="readerStatus"></span></summary>
+    <div class="fields">
+      <label>Status<select id="status"></select></label>
+      <label>Ordner<select id="folder"></select></label>
+    </div>
+    <div id="detailBar" class="detail-bar" role="toolbar" aria-label="Board-Aktionen">
       <button type="button" data-act="snoozeUntil" data-key="snooze">Wiedervorlage</button>
       <button type="button" data-act="followUp" data-key="follow-up" hidden>Nachfassen</button>
       <button type="button" data-act="note" data-key="note">Notiz</button>
       <button type="button" data-act="focus" data-key="focus" aria-pressed="false">Fokus</button>
       <button type="button" data-act="case">Vorgang zuordnen …</button>
     </div>
-    <article id="body"></article><p id="attachments"></p>
-    <button hidden id="openOriginal">In Outlook öffnen</button><p id="openError" role="status"></p>
-    <div class="fields">
-      <label>Status<select id="status"></select></label>
-      <label>Ordner<select id="folder"></select></label>
+    </details>
     </div>
+    <div class="reader-related">
     <div id="replyActions" hidden>
       <div class="followup-row">
         <label>Textbaustein<select id="draftSnippet"></select></label>
@@ -111,6 +136,7 @@
     <section id="tasks" class="mail-tasks" aria-label="Aufgaben" hidden></section>
     <section id="similar" class="mail-similar" aria-label="Ähnliche Mails" hidden></section>
     <section id="analysis" aria-label="Lokale KI-Analyse"></section>
+    </div>
   </dialog>
 
   <dialog id="settingsDialog" aria-labelledby="settingsTitle">

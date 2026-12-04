@@ -77,6 +77,7 @@ try:
         page.get_by_role('tab', name='Board').click()
         page.locator('#mail-aa').click()
         detail = page.locator('#detail')
+        page.locator('#readerBoard > summary').click()
         detail.get_by_role('button', name='Als Notiz in Capacities').click()
         expect(page.locator('#message')).to_contain_text('Mail als Notiz in Capacities angelegt')
         note = next(call for call in calls if call['path']=='/object/markdown' and 'GEHEIM' in call['body'])

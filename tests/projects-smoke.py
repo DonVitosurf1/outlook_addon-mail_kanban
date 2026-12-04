@@ -62,6 +62,7 @@ with ThreadingHTTPServer(("127.0.0.1",0), partial(SimpleHTTPRequestHandler,
             page.locator("#loadInbox").click()
             card=page.get_by_role("button",name="Testmail im Unterordner",exact=False).first
             card.click()
+            page.locator('#readerBoard > summary').click()
             page.locator("#status").select_option("In Bearbeitung")
             expect(page.locator(".toast")).to_contain_text(re.compile("^(Nach „|Status auf|Kategorien|Notiz|Nachfassen|Wiedervorlage|Fokus)"))
             page.locator("#moreTools summary").click()

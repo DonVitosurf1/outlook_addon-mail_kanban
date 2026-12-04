@@ -72,6 +72,7 @@ with OutlookReader(Config(), service, nullcontext, writable=True) as reader, Boa
             expect(page.locator(".foot")).to_have_text("Klassisches Outlook · Python-Server")
             card = page.locator(".card").filter(has_text=mail.Subject)
             card.click()
+            page.locator('#readerBoard > summary').click()
             page.locator("#folder").select_option("AA-20")
             page.locator('#moveConfirm button[value="cancel"]').click()
             assert mail.Parent is ns.inbox

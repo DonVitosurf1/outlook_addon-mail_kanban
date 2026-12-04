@@ -190,6 +190,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Quiet, directory=root / 'dist
             # Auf dem Board (jetzt mit „Labor“) eine zusammengelegte Mail verschieben und das zurücknehmen: Sie hat danach eine neue ID.
             view.get_by_role('button', name='Pausieren').click()
             page.get_by_role('button', name='Pipettenspitzen 0', exact=False).first.click()
+            page.locator('#readerBoard > summary').click()
             page.locator('#folder').select_option(label='Einkauf')
             page.locator('#moveConfirm').get_by_role('button', name='Verschieben').click()
             expect(toast).to_contain_text('Einkauf')

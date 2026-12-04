@@ -67,6 +67,7 @@ try:
         card = page.locator(".card").filter(has_text="Einkauf Rechnung")
         card.click()
         # Auch das Archivieren beim Erledigen fragt zuerst nach der Freigabe.
+        page.locator('#readerBoard > summary').click()
         page.locator("#status").select_option("Erledigt")
         expect(page.locator("#moveQuestion")).to_contain_text("Jetzt erlauben und „Einkauf Rechnung“ als erledigt markieren")
         expect(page.locator("#moveQuestion")).to_contain_text("Archiv")

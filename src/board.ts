@@ -43,6 +43,15 @@ type Field = 'note'|'followUp'|'snoozeUntil'
 type Mail = typeof demo[number] & {folderId?:string; folderPath?:string; hasStatus?:boolean; statusSince?:string; received?:string; note?:string; followUp?:string; snoozeUntil?:string; aiSummary?:string}
 declare global { interface Window { __TAURI__?: {core:{invoke:Invoke}} } }
 const states = ['Offen','In Bearbeitung','Warten','Erledigt']
+/** Alter der Beispielmails in Stunden: einige frisch, einige Tage alt. */
+const demoAgesHours=[3,26,7,52,30,76,5,100,2,124,28,148,9,172]
+function demoExtras(id:string):Partial<Mail>{
+  switch(id){
+    case 'DEMO0004':return {tags:['Wichtig','Vorgang: Beschaffung Filterspitzen']}
+    case 'DEMO0000':case 'DEMO0008':return {tags:['Wichtig','Vorgang: Beschaffung Filterspitzen']}
+    default:return {}
+  }
+}
 const demoFolders:Folder[] = [...new Set(['Posteingang','Organisation','Pipettenspitzen',...demo.map(m=>m.folder)])].map(name=>({id:name,name,path:name}))
 const el = <T extends HTMLElement>(id:string) => document.getElementById(id) as T
 const search = el<HTMLInputElement>('search')
@@ -582,10 +591,13 @@ function toggleFocus(ids:string[]) {
   return change(ids,{kind:'tags',value:[],tagsFor:m=>withTag(m.tags,FOCUS_TAG,on)})
 }
 const draftOnly='Entwürfe gibt es nur im Outlook-Postfach.'
+const detailDate=new Intl.DateTimeFormat('de-DE',{dateStyle:'medium',timeStyle:'short'})
 function fillDetailBar(mail:Mail) {
-  for(const b of document.querySelectorAll<HTMLButtonElement>('#detailBar [data-draft]')) {
-    b.disabled=!isLive();b.title=isLive()?'':draftOnly
+  for(const b of dialog.querySelectorAll<HTMLButtonElement>('.reader-replies [data-draft]')) {
+    b.disabled=!isLive()
+    b.title=[b.getAttribute('aria-label'),b.disabled?draftOnly:''].filter(Boolean).join(' · ')
   }
+  el('detailBarNote').textContent=isLive()?'':'Antworten und Weiterleiten sind nur mit verbundenem Outlook möglich.'
   const follow=el('detailBar').querySelector<HTMLButtonElement>('[data-act=followUp]')!
   follow.hidden=mail.status!=='Warten'
   const focus=el('detailBar').querySelector<HTMLButtonElement>('[data-act=focus]')!
@@ -595,7 +607,7 @@ function initDetailBar() {
   el('readerPrev').onclick=()=>stepReader(-1)
   el('readerNext').onclick=()=>stepReader(1)
   const bar=el('detailBar')
-  for(const b of bar.querySelectorAll<HTMLButtonElement>('button[data-key]')) {
+  for(const b of dialog.querySelectorAll<HTMLButtonElement>('button[data-key]')) {
     const keys=shortcutFor(b.dataset.key as ShortcutAction)
     if(!keys)continue
     b.setAttribute('aria-keyshortcuts',keys.replace('Umschalt','Shift'))
@@ -617,12 +629,13 @@ function initDetailBar() {
       e.preventDefault();stepReader(key==='arrowleft'?-1:1);return
     }
     if(key==='r'){
-      const b=bar.querySelector<HTMLButtonElement>('[data-draft='+(e.shiftKey?'reply-all':'reply')+']')
+      const b=dialog.querySelector<HTMLButtonElement>('[data-draft='+(e.shiftKey?'reply-all':'reply')+']')
       if(b&&!b.disabled)b.click()
     }else{
       const name=({w:'snoozeUntil',n:'followUp',k:'note',f:'focus'} as Record<string,string>)[key]
       const b=name&&bar.querySelector<HTMLButtonElement>('[data-act='+name+']')
       if(!b||b.hidden||e.shiftKey)return
+      el<HTMLDetailsElement>('readerBoard').open=true
       act(name,b)
     }
     e.preventDefault()
@@ -741,15 +754,77 @@ function showTasks(mail:Mail) {
     refresh:()=>{for(const m of mails)restoreAnalysis(m);if(selected)selected=mails.find(m=>m.id===selected!.id)||selected;window.dispatchEvent(new Event('kanban-analysis'))}})
 }
 window.addEventListener('kanban-analysis',()=>{if(selected&&dialog.open)showTasks(selected)})
+function fillReaderFiles(rows:Mail[],hasCase:boolean) {
+  const list=el('readerFileRows')
+  list.replaceChildren()
+  for(const row of rows){
+    const stamp=Date.parse(row.received||'')
+    const source=[row.sender,Number.isFinite(stamp)?detailDate.format(new Date(stamp)):'',row.subject].filter(Boolean).join(' · ')
+    for(const name of row.attachments||[]){
+      const item=tag('li')
+      const jump=tag('button')
+      jump.type='button'
+      jump.title='Zur Originalmail'
+      jump.append(tag('strong',name),tag('small',source))
+      jump.onclick=()=>{
+        pick(row.id)
+        dialog.scrollTop=0
+        el('subject').focus({preventScroll:true})
+      }
+      item.append(jump)
+      list.append(item)
+    }
+  }
+  el('readerFiles').hidden=!list.childElementCount
+  el('readerFilesTitle').textContent=(hasCase?'Anhänge im Vorgang':'Anhänge der Unterhaltung')+' · '+list.childElementCount
+}
+function fillHistory(mail:Mail) {
+  const history=el('readerHistoryRows')
+  const expanded=new Set(Array.from(history.querySelectorAll('details[open]'),row=>row.id))
+  const names=caseNames(mail)
+  const related=new Set(names.flatMap(name=>caseMails(mails,name)))
+  const before=Date.parse(mail.received||'')
+  const rows=mails.filter(row=>row.id===mail.id || related.has(row) ||
+    Boolean(mail.conversationId && row.conversationId===mail.conversationId))
+    .sort((a,b)=>(Date.parse(b.received||'')||0)-(Date.parse(a.received||'')||0))
+  fillReaderFiles(rows,names.length>0)
+  const earlier=rows.filter(row=>row.id!==mail.id && Date.parse(row.received||'')<before)
+  history.replaceChildren()
+  el('readerHistory').hidden=!earlier.length
+  if(!earlier.length)return
+  el('readerHistoryTitle').textContent=(names.length?'Vorgangsverlauf':'Unterhaltungsverlauf')+' · '+earlier.length+(earlier.length===1?' Nachricht':' Nachrichten')
+  for(const row of earlier){
+    const entry=tag('details')
+    entry.id='reader-history-'+row.id
+    entry.open=expanded.has(entry.id)
+    const summary=tag('summary')
+    summary.append(tag('span',row.subject||'(ohne Betreff)'),tag('small',[row.sender,detailDate.format(new Date(row.received!))].filter(Boolean).join(' · ')))
+    entry.append(summary,tag('p',row.body||'Kein Nachrichtentext verfügbar.'))
+    history.append(entry)
+  }
+}
 function fillDetail(mail:Mail) {
   const version=++suggestionVersion
   correspondence?.detail(mail.id,el('detailActions'))
   el('openOriginal').hidden=!isLive()
   el('openError').textContent=''
-  el('subject').textContent=mail.subject
-  el('from').textContent=mail.sender
+  el('subject').textContent=mail.subject||'(ohne Betreff)'
+  const view=mail as typeof mail & {isSent?:boolean;recipients?:string}
+  const person=(view.isSent?view.recipients:mail.sender)||'(unbekannt)'
+  el('from').textContent=view.isSent?'An '+person:person
+  el('readerRecipient').textContent=view.isSent?(mail.sender?'Von '+mail.sender:''):(view.recipients?'An '+view.recipients:'')
+  const names=person.replace(/^(?:(?:Dr|Prof)\.\s*)+/i,'').trim().split(/\s+/)
+  el('readerAvatar').textContent=(names[0][0]+(names.length>1?names[names.length-1][0]:'')).toLocaleUpperCase('de')
+  el('readerFolder').textContent=caseNames(mail).join(' · ')||mail.folder
+  el('readerStatus').textContent=mail.status
+  fillHistory(mail)
+  const date=el<HTMLTimeElement>('readerDate')
+  const timestamp=Date.parse(mail.received||'')
+  date.dateTime=Number.isFinite(timestamp)?new Date(timestamp).toISOString():''
+  date.textContent=date.dateTime?detailDate.format(new Date(timestamp)):''
+  el('readerTags').replaceChildren(...mail.tags.map(name=>tag('span',name)))
   el('body').textContent=mail.body
-  el('attachments').textContent=mail.attachments.length?'Anhänge · '+mail.attachments.join(', '):''
+  el('attachments').replaceChildren(...(mail.attachments.length?[tag('strong','Anhänge'),...mail.attachments.map(name=>tag('span',name))]:[]))
   el<HTMLSelectElement>('status').value=mail.status
   el<HTMLSelectElement>('folder').value=mail.folderId||mail.folder
   el('replyActions').hidden=!isLive()
@@ -812,6 +887,12 @@ function updateReaderPosition(id:string){
 function pick(id:string) {
   const m=mails.find(row=>row.id===id)
   if(!m)return
+  if(!dialog.open || selected?.id!==m.id){
+    el('readerHistoryRows').replaceChildren()
+    el<HTMLDetailsElement>('readerHistory').open=false
+    el<HTMLDetailsElement>('readerFiles').open=false
+    el<HTMLDetailsElement>('readerBoard').open=false
+  }
   selected=m;fillDetail(m);updateReaderPosition(id)
   if(!dialog.open)dialog.showModal()
 }
@@ -910,7 +991,7 @@ async function reloadFolders() {
   })
 }
 async function start() {
-  demoMails=structuredClone(demo);loadDemo()
+  demoMails=structuredClone(demo).map((m,i)=>({...m,...demoExtras(m.id),received:new Date(Date.now()-(m.status==='Warten'?Math.min(demoAgesHours[i%demoAgesHours.length],48):demoAgesHours[i%demoAgesHours.length])*3600000).toISOString()}));loadDemo()
   views=new BoardViews({render,open:pick,scopeIdentity:()=>mailbox+':'+scope,inboxId:()=>folders.find(f=>f.isInbox)?.id||'Posteingang',changeStatus:(ids,value)=>setStatus(ids,value),
     moveToFolder:(ids,index)=>{const f=folders[index];return f?change(ids,{kind:'move',value:f.id}):Promise.resolve()},
     dropInFolder:async(ids,folder,status)=>{

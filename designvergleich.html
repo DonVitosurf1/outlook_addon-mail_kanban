@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mail-Board · Drei Leseansichten</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f2;color:#1d302d;font:16px/1.5 "Segoe UI",system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:clamp(16px,4vw,48px)}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.12;letter-spacing:-.045em;margin:0 0 18px}h2{font-size:clamp(20px,3vw,27px);line-height:1.22;letter-spacing:-.025em;margin:5px 0 18px}p{max-width:65ch}button,select{font:inherit;color:inherit}button,summary,select{cursor:pointer}button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid #08786d;outline-offset:2px}
+nav{display:flex;flex-wrap:wrap;gap:6px}nav button{border:1px solid #b9c9c4;border-radius:6px;background:white;padding:8px 14px}nav button[aria-pressed=true]{background:#194e46;color:white;border-color:#194e46}#description{min-height:3em;color:#435951}
+.stage{border:1px solid #c5d2cd;background:#e6ede8;padding:clamp(12px,3vw,34px);border-radius:14px}.window{border:1px solid #cbd6d1;background:white;border-radius:10px;overflow:hidden;max-width:740px;margin:auto;box-shadow:0 5px 22px #19362d10}.mail{padding:clamp(16px,3vw,32px);min-width:0}.meta,small{font-size:13px;color:#51665f}.envelope{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.avatar{border-radius:50%;background:#dfefea;color:#215c50;padding:8px;font-weight:650}.who{flex:1;min-width:120px}.who small{display:block}.arrows{display:flex;gap:4px}.arrows span{width:32px;height:32px;display:grid;place-items:center;border:1px solid #d5dfda;border-radius:5px}.arrows svg{width:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.text{padding:12px 0}.file{font-size:14px;border:1px solid #d2dcd7;border-radius:6px;padding:7px 10px;display:inline-block}details{border-top:1px solid #dce3df;padding:12px 0}summary{font-weight:600}select{margin:8px;padding:3px}
+.status{display:flex;border:1px solid #cbd6d1;border-radius:8px;overflow:hidden}.status button{width:34px;height:32px;display:grid;place-items:center;border:0;border-right:1px solid #dce3df;background:white;color:#51665f;padding:0}.status button:last-child{border-right:0}.status button:hover{background:#eef4f1}.status button[aria-checked=true]{background:#194e46;color:white}.status svg{width:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.status button:focus-visible{outline-offset:-3px}
+.list,.history{display:none}.split .window{max-width:none;display:grid;grid-template-columns: minmax(185px,30%) minmax(0,1fr)}.split .list{display:block;background:#f8faf8;border-right:1px solid #d3ded7;padding:18px 10px}.list h3{margin:0 8px 12px}.list button{display:block;text-align:left;width:100%;padding:12px;border:0;border-bottom:1px solid #d9e3dd;background:none}.list button[aria-pressed=true]{border-left:3px solid #197d6e;background:#dfefe8}.list small{display:block}.thread .history{display:block}.history summary{font-size:14px}.thread .window{border-top:4px solid #43665a}.thread .mail{padding-top:18px}
+@media(max-width:670px){.split .window{display:block}.split .list{border-right:0;border-bottom:1px solid #cdd8d2}.list button{padding:6px 10px}.stage{padding:8px}}
+.history {padding:0}.history > summary {padding:9px 0}.history details {padding:0}.history details summary {padding:4px 0}.history summary small {font-weight:400}</style>
+<main><h1>Wie soll sich eine Mail öffnen?</h1>
+<nav aria-label="Entwurf wählen"><button data-mode="compact" aria-pressed="true">Kompakter Dialog</button><button data-mode="split" aria-pressed="false">Fester Lesebereich</button><button data-mode="thread" aria-pressed="false">Vorgangsverlauf</button></nav>
+<p id="description" aria-live="polite"></p>
+<section class="stage" aria-label="Interaktive Layoutstudie mit Beispieldaten"><div class="window">
+<aside class="list"><h3>Offen</h3><button data-mail="0">Angebot Pipettenspitzen 200 µl<small>Dr. Anna Weber</small></button><button data-mail="1">Termin für die Wartung<small>Ben Keller</small></button><button data-mail="2">Freigabe der Bestellung<small>Lea Brandt</small></button></aside>
+<article class="mail"><small id="folder"></small><h2 id="subject"></h2>
+<div class="envelope"><span class="avatar" id="initials"></span><div class="who"><strong id="sender"></strong><small>04. Dezember · 11:31 Uhr</small></div>
+<div class="status" role="radiogroup" aria-label="Status im Board"><button type="button" role="radio" aria-checked="true" tabindex="0" data-status="Offen" title="Offen" aria-label="Offen"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg></button><button type="button" role="radio" aria-checked="false" tabindex="-1" data-status="In Bearbeitung" title="In Bearbeitung" aria-label="In Bearbeitung"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button><button type="button" role="radio" aria-checked="false" tabindex="-1" data-status="Warten" title="Warten" aria-label="Warten"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg></button><button type="button" role="radio" aria-checked="false" tabindex="-1" data-status="Erledigt" title="Erledigt" aria-label="Erledigt"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="m8.5 12.3 2.4 2.4 4.6-5"/></svg></button></div><div class="arrows" aria-label="Mailaktionen im Entwurf"><span title="Antworten"><svg viewBox="0 0 24 24" role="img" aria-label="Antworten"><path d="m9 4-6 6 6 6M3 10h10a8 8 0 0 1 8 8"/></svg></span><span title="Allen antworten"><svg viewBox="0 0 24 24" role="img" aria-label="Allen antworten"><path d="m8 4-6 6 6 6m6-12-6 6 6 6M8 10h6a8 8 0 0 1 8 8"/></svg></span><span title="Weiterleiten"><svg viewBox="0 0 24 24" role="img" aria-label="Weiterleiten"><path d="m15 4 6 6-6 6m6-6H11a8 8 0 0 0-8 8"/></svg></span></div></div>
+<div class="text"><p>Hallo,</p><p id="message"></p><p>Viele Grüße<br><span id="signature"></span></p><span class="file" id="attachment"></span></div>
+<details class="history"><summary>Vorgangsverlauf · 6 Nachrichten</summary>
+<details><summary>Lieferadresse bestätigt <small>· 04.12., 08:16 · Lea Brandt</small></summary><p>Ein Nachtrag für das Angebot: Beide Sendungen gehen an den Wareneingang, Haus B. Die erste Lieferung können wir bis einschließlich 18. Dezember annehmen.</p></details>
+<details><summary>Bitte zwei Liefertermine anbieten <small>· 03.12., 14:02 · Lea Brandt</small></summary><p>Bitte planen Sie die Teillieferung ein. Können Sie die Fracht je Termin getrennt ausweisen? Dann kann unser Einkauf die Gesamtsumme direkt freigeben.</p></details>
+<details><summary>Zwei Kartons kurzfristig verfügbar <small>· 02.12., 10:18 · Dr. Anna Weber</small></summary><p>Unser Lager kann zwei Kartons aus dem Bestand liefern. Für die restlichen acht beträgt die Lieferzeit aktuell etwa drei Wochen. Soll ich eine gemeinsame Lieferung oder zwei getrennte Termine anbieten?</p></details>
+<details><summary>Nachfüllpacks passen <small>· 01.12., 08:35 · Lea Brandt</small></summary><p>Wir haben noch genügend leere Racks. Bitte rechnen Sie mit zehn Kartons Nachfüllpacks. Zwei Kartons brauchen wir schon in der Woche vor Weihnachten, die übrigen acht erst im Januar.</p></details>
+<details><summary>Lieber Racks oder Nachfüllpacks? <small>· 30.11., 13:46 · Dr. Anna Weber</small></summary><p>Guten Tag Frau Brandt, ich habe beide Ausführungen im Sortiment. Brauchen Sie die Spitzen bereits in Racks oder möchten Sie Ihre vorhandenen Racks nachfüllen? Davon hängen Preis und Lieferzeit ab.</p></details>
+<details><summary>Angebot für den Januarbedarf <small>· 30.11., 09:12 · Lea Brandt</small></summary><p>Guten Morgen Frau Weber, für Januar planen wir mit zehn Kartons Filterspitzen, 200 µl. Können Sie uns dafür ein Angebot machen? Wichtig wäre mir auch, wann die erste Lieferung bei uns sein könnte.</p></details>
+</details>
+</article></div></section><p><small>Layoutstudie mit Beispieldaten. Varianten, Mailauswahl, Verlauf und Status lassen sich lokal ausprobieren.</small></p></main>
+<script>
+const examples=[
+ ['Pipettenspitzen','Angebot Pipettenspitzen 200 µl','Dr. Anna Weber','AW','anbei das Angebot für die gefilterten Spitzen, Lieferzeit ca. drei Wochen.','Angebot_200ul.pdf'],
+ ['Organisation','Termin für die Wartung','Ben Keller','BK','passt Donnerstag für die jährliche Wartung der Zentrifuge?',''],
+ ['Einkauf','Freigabe der Bestellung','Lea Brandt','LB','die Bestellung ist freigegeben. Bitte gib mir kurz Bescheid, sobald die Lieferung eintrifft.','']
+];
+const notes={compact:'Der Dialog bleibt vertraut. Der Status steht als kompakte Symbolleiste oben rechts: alle vier Stufen sind sichtbar, die aktuelle ist hervorgehoben.',split:'Die ausgewählte Statusspalte wird zur schmalen Mailliste. Wähle links eine andere Nachricht, um direkt weiterzulesen.',thread:'Der Vorgang bündelt die Korrespondenz. Klappe die frühere Anfrage auf, um das Angebot mit der ursprünglichen Bestellung abzugleichen.'};
+const $=s=>document.querySelector(s);
+let selected=0;
+const states=examples.map(()=>'Offen');
+function showMail(index){
+ selected=index;
+ const [folder,subject,sender,initials,message,file]=examples[index];
+ for(const [id,value] of Object.entries({folder,subject,sender,initials,message,attachment:file,signature:sender})) $('#'+id).textContent=value;
+ $('#attachment').style.display=file?'':'none';
+ setStatus(states[index]);
+ document.querySelectorAll('[data-mail]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.mail)===index)));
+}
+function setMode(mode){
+ $('.stage').className='stage '+mode;
+ $('#description').textContent=notes[mode];
+ document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+ document.querySelectorAll('details').forEach(d=>d.open=false);
+ showMail(0);
+}
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+document.querySelectorAll('[data-mail]').forEach(b=>b.onclick=()=>showMail(Number(b.dataset.mail)));
+function setStatus(value){document.querySelectorAll('[data-status]').forEach(b=>{const on=b.dataset.status===value;b.setAttribute('aria-checked',String(on));b.tabIndex=on?0:-1})}
+const radios=[...document.querySelectorAll('[data-status]')];
+radios.forEach((b,i)=>{b.onclick=()=>{states[selected]=b.dataset.status;setStatus(b.dataset.status)};
+ b.onkeydown=e=>{const d={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key];if(!d)return;e.preventDefault();const n=radios[(i+d+radios.length)%radios.length];n.focus();n.click()}})
+setMode('thread');
+</script></html>
