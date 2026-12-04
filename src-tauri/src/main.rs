@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use mailboard_args::{draft_args, folder_counts_args, validate_id};
+use mailboard_args::{compose_args, draft_args, folder_counts_args, validate_id};
 #[cfg(windows)]
 use mailboard_args::{full_helper, legacy_test};
 
@@ -259,6 +259,11 @@ async fn outlook_draft(
 }
 
 #[tauri::command]
+async fn outlook_compose(to: String, subject: String) -> Result<String, String> {
+    run_helper(compose_args(&to, &subject)?).await
+}
+
+#[tauri::command]
 async fn outlook_board(
     folders: Vec<String>,
     inbox_days: u32,
@@ -374,6 +379,7 @@ fn main() {
             outlook_field,
             outlook_tags,
             outlook_draft,
+            outlook_compose,
             outlook_connect,
             outlook_test_window,
             projects::project_create,

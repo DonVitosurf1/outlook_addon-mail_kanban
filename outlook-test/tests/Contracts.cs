@@ -18,8 +18,20 @@ internal static class Contracts
     {
         public int BodyFormat=2;
         public string HTMLBody="<html><body class=x><p>Zitat</p></body></html>";
+        public string To, Subject;
         public bool Displayed;
         public void Display(bool modal) { Displayed=true; }
+    }
+
+    internal class FakeApp
+    {
+        public FakeDraft Created;
+        public FakeDraft CreateItem(int kind)
+        {
+            if (kind!=0) throw new ArgumentException("Unbekannte Elementart.");
+            Created=new FakeDraft();
+            return Created;
+        }
     }
 
     internal class FakeFolder
@@ -269,6 +281,12 @@ internal static class Contracts
         Check(ns.Mail.DraftMode=="reply","Antworten bleibt eine einzelne Antwort");
         call(new[]{"--draft","AB01AA","05","reply-all",""});
         Check(ns.Mail.DraftMode=="all","Allen antworten bleibt Allen antworten");
+        var app=new FakeApp();
+        var compose=new BoardCommands(ns, ns.Inbox, ";", null, app);
+        compose.Execute(new[]{"--compose","labor@example.test","Termin bestätigen"}, s=>s.Split('|'));
+        Check(app.Created.To=="labor@example.test" && app.Created.Subject=="Termin bestätigen" && app.Created.Displayed,"Neuer Entwurf");
+        try { compose.Execute(new[]{"--compose","",""}, s=>s.Split('|')); throw new Exception("Leerer Betreff"); }
+        catch (ArgumentException) {}
         ns.Mail.Parent=ns.Inbox;
         ns.Mail.SenderEmailAddress="labor@example.test";
         dynamic created=call(new[]{"--folder-create","00","Projekt X"});

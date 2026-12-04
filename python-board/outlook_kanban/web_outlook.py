@@ -60,7 +60,7 @@ class OutlookReader:
     })
     _writes = frozenset({
         "outlook_move", "outlook_undo", "outlook_status", "outlook_field", "outlook_tags",
-        "outlook_draft", "outlook_sync_colors", "project_create", "project_rename", "project_move",
+        "outlook_draft", "outlook_compose", "outlook_sync_colors", "project_create", "project_rename", "project_move",
     })
     _moves = frozenset({"outlook_move", "outlook_undo", "project_move"})
 

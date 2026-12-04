@@ -29,7 +29,7 @@ from .web_mail_writes import _read_timestamp, _uncertain_on_com_error, verified_
 
 COMMANDS = frozenset({
     "outlook_backlog", "outlook_training", "outlook_inbox", "outlook_thread", "outlook_sent_style",
-    "outlook_open", "outlook_draft", "outlook_connect", "outlook_sync_colors", "outlook_correspondence",
+    "outlook_open", "outlook_draft", "outlook_compose", "outlook_connect", "outlook_sync_colors", "outlook_correspondence",
 })
 _DRAFT_METHODS = {"reply": "Reply", "reply-all": "ReplyAll", "follow-up": "ReplyAll", "forward": "Forward"}
 _CURSOR = re.compile(r"([0-9]{1,19})\|([A-Za-z0-9]{1,8192})")
@@ -69,6 +69,13 @@ def execute(service, command: str, args: dict, folders: dict):
             raise ValueError("Unbekannte Outlook-Farbe.")
         return service._call(_sync_colors, service, colors)
 
+    if command == "outlook_compose":
+        to = _compose_line(args.get("to", ""), 320)
+        subject = _compose_line(args.get("subject", ""), 255)
+        if not subject:
+            raise ValueError("Bitte einen Betreff eingeben.")
+        return service._call(_compose, service, to, subject)
+
     mail_id, folder_id = args.get("id"), args.get("folder")
     if command == "outlook_thread":
         return service._call(_thread, service, mail_id, folder_id, folders)
@@ -82,6 +89,15 @@ def execute(service, command: str, args: dict, folders: dict):
             raise ValueError("Ungültiger Entwurfstext.")
         return service._call(_draft, service, mail_id, folder_id, folders, mode, text)
     raise ValueError("Unbekannter Outlook-Befehl.")
+
+
+def _compose_line(value: object, limit: int) -> str:
+    if not isinstance(value, str):
+        raise ValueError("Ungültiger Entwurf.")
+    text = value.strip()
+    if len(text) > limit or any(ord(char) < 32 or 127 <= ord(char) < 160 for char in text):
+        raise ValueError("Ungültiger Entwurf.")
+    return text
 
 
 def _number(value, maximum: int, *, minimum: int = 0) -> int:
@@ -610,6 +626,15 @@ def _connect(service) -> None:
 
 def _open(service, mail_id, folder_id, folders) -> None:
     verified_mail(service, mail_id, folder_id, folders).Display(False)
+
+
+def _compose(service, to: str, subject: str) -> None:
+    with _uncertain_on_com_error("Outlook konnte den Entwurf nicht bestätigen. Bitte in Outlook prüfen."):
+        draft = service._app.CreateItem(0)
+        if to:
+            draft.To = to
+        draft.Subject = subject
+        draft.Display(False)
 
 
 def _draft(service, mail_id, folder_id, folders, mode, text) -> None:

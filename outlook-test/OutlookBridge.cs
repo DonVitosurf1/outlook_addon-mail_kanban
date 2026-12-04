@@ -46,7 +46,7 @@ internal static class OutlookBridge
             return;
         }
         var serializer = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength=64*1024*1024 };
-        var commands = new BoardCommands((object)ns, (object)inbox, System.Globalization.CultureInfo.CurrentCulture.TextInfo.ListSeparator, Environment.GetEnvironmentVariable("KANBAN_STATUS_PREFIX"));
+        var commands = new BoardCommands((object)ns, (object)inbox, System.Globalization.CultureInfo.CurrentCulture.TextInfo.ListSeparator, Environment.GetEnvironmentVariable("KANBAN_STATUS_PREFIX"), (object)app);
         var result = commands.Execute(args, json => serializer.Deserialize<string[]>(json));
         if (result != null) Console.Write(serializer.Serialize(result));
     }

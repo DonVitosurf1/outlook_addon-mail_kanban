@@ -31,6 +31,7 @@ impl WriteGuard {
         match command.map(String::as_str) {
             Some(
                 "--move" | "--undo" | "--status" | "--field" | "--tags" | "--draft"
+                | "--compose"
                 | "--folder-create" | "--folder-rename" | "--folder-move" | "--sync-colors",
             ) => {
                 state().start_write().map_err(str::to_string)?;

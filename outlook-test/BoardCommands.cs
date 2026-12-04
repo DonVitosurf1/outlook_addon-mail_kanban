@@ -7,16 +7,17 @@ using System.Runtime.InteropServices;
 // Each invocation is executed on the main STA thread. Return plain values before releasing COM.
 internal sealed class BoardCommands
 {
-    private readonly dynamic ns, inbox;
+    private readonly dynamic ns, inbox, app;
     private readonly string store, inboxId, separator;
     private static readonly string[] States = { "Offen", "In Bearbeitung", "Warten", "Erledigt" };
     private readonly string prefix;
     private static readonly StringComparer IgnoreCase = StringComparer.OrdinalIgnoreCase;
 
-    public BoardCommands(object session, object defaultInbox, string separator, string configuredPrefix=null)
+    public BoardCommands(object session, object defaultInbox, string separator, string configuredPrefix=null, object application=null)
     {
         ns = session;
         inbox = defaultInbox;
+        app = application;
         store = (string)inbox.StoreID;
         inboxId = (string)inbox.EntryID;
         this.separator = separator;
@@ -95,6 +96,9 @@ internal sealed class BoardCommands
             break;
         case "--draft":
             if (args.Length == 5) { Draft(args[1],args[2],args[3],args[4]); return null; }
+            break;
+        case "--compose":
+            if (args.Length == 3) { Compose(args[1],args[2]); return null; }
             break;
         case "--folder-create":
             if (args.Length == 3) return CreateFolder(args[1],args[2]);
@@ -207,6 +211,27 @@ internal sealed class BoardCommands
             !Same((string)mail.Parent.StoreID, store))
             throw new InvalidOperationException("Die Mail befindet sich inzwischen in einem anderen Ordner. Bitte aktualisieren.");
         return mail;
+    }
+
+    private static string CheckedLine(string value, int limit, bool required)
+    {
+        value=(value ?? "").Trim();
+        if (value.Length>limit || value.Any(char.IsControl))
+            throw new ArgumentException("Ungültiger Entwurf.");
+        if (required && value.Length==0)
+            throw new ArgumentException("Bitte einen Betreff eingeben.");
+        return value;
+    }
+
+    private void Compose(string to, string subject)
+    {
+        if (app==null) throw new InvalidOperationException("Outlook-Anwendung fehlt.");
+        to=CheckedLine(to,320,false);
+        subject=CheckedLine(subject,255,true);
+        dynamic draft=app.CreateItem(0);
+        if (to.Length>0) draft.To=to;
+        draft.Subject=subject;
+        draft.Display(false);
     }
 
     private void Draft(string id,string folderId,string mode,string text)
