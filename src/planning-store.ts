@@ -1,9 +1,13 @@
 /** Lokale Ablage für Routinen, Vorgänge und den letzten Triage-Abschluss. Die ZIP-Sicherung erfasst alle Schlüssel automatisch. */
 import {normalizeCase, normalizeRoutine, type Case, type Routine} from './planning-logic'
+import {defaultQuickSteps, normalizeQuickSteps, type QuickStep} from './quick-steps'
+import {normalizeSavedViews, type SavedView} from './saved-views'
 
 export const ROUTINES = 'mailboard-routines-v1'
 export const CASES = 'mailboard-cases-v1'
 export const TRIAGE = 'mailboard-triage-last-v1'
+export const SAVED_VIEWS = 'mailboard-saved-views-v1'
+export const QUICK_STEPS = 'mailboard-quick-steps-v1'
 
 // Das Beispielpostfach arbeitet wie die übrigen Einstellungen nur im Speicher. So erscheinen dort keine
 // echten Routinen oder Vorgänge, und Beispieldaten gelangen nicht in das echte Profil.
@@ -59,6 +63,25 @@ export function rememberTriage(live:boolean,at=Date.now()){
 }
 
 export function newId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
+
+export function loadSavedViews(): SavedView[] {
+  return normalizeSavedViews(read(SAVED_VIEWS))
+}
+export function saveSavedViews(views: readonly SavedView[]) {
+  const ok = write(SAVED_VIEWS, normalizeSavedViews([...views]))
+  changed()
+  return ok
+}
+
+export function loadQuickSteps(): QuickStep[] {
+  const raw = read(QUICK_STEPS)
+  return raw == null ? defaultQuickSteps() : normalizeQuickSteps(raw)
+}
+export function saveQuickSteps(steps: readonly QuickStep[]) {
+  const ok = write(QUICK_STEPS, normalizeQuickSteps([...steps]))
+  changed()
+  return ok
+}
 
 const FOCUS_SKIP = 'mailboard-focus-skip-v1'
 const SKIP_LIMIT = 200

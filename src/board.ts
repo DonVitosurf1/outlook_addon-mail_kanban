@@ -28,7 +28,11 @@ import { caseLimits, initCaseSuggest } from './case-suggest'
 import { allCases, initCases, toggleCaseItem } from './cases'
 import { shortcutFor, type ShortcutAction } from './shortcuts'
 import { caseMails, caseNames, caseProgress, caseTag, CASE_PREFIX, focusTarget, FOCUS_TAG, hasFocus, withTag, type RoutineAction } from './planning-logic'
-import { loadCases, loadRoutines, skipFocus, updateCase, useSamplePlanning } from './planning-store'
+import { lastTriage, loadCases, loadRoutines, loadQuickSteps, loadSavedViews, saveSavedViews, skipFocus, updateCase, useSamplePlanning } from './planning-store'
+import { boardFilterUsesOperators, matchesSearch } from './search-query'
+import { rememberView } from './saved-views'
+import { archiveSkipReason, applyPatch, compileQuickStep } from './quick-steps'
+import { mountQuickStepEditor } from './quick-step-editor'
 import { CapacitiesSyncError, capacitiesMailRecord, capacitiesNoteMarkdown, capacitiesPageMarkdown, capacitiesPersonAddress, capacitiesPersonName, capacitiesStamp, capacitiesSupplement, capacitiesToken, capacitiesWebLinks, saveAtomicNote, saveCapacitiesMail, saveCapacitiesToken, saveMailAsNote, saveMailLinks, syncCaseToCapacities } from './capacities'
 import { useSampleFeedback } from './ai-feedback'
 import { initTabs } from './tabs'
@@ -189,6 +193,7 @@ function showSource(source:Mailbox,transport?:Transport) {
 function sourceUpdated(rows:Mail[],source:Mailbox,items:Folder[],key:string,transport?:Transport) {
   const outlook=source==='outlook'
   const sample=source==='demo'||transport==='server-demo'
+  const switched=source!==mailbox || (transport==='server-demo')!==(activeTransport==='server-demo')
   if(source!==mailbox)search.value=''
   // Eine Rückmeldung mit Rückgängig gehört zum bisherigen Postfach.
   if(source!==mailbox)hideToast()
@@ -197,6 +202,7 @@ function sourceUpdated(rows:Mail[],source:Mailbox,items:Folder[],key:string,tran
   mailbox=source;mails=rows;folders=items;scope=key;selected=undefined
   useSampleSettings(sample)
   useSamplePlanning(sample)
+  if(switched)refreshQuickEditor()
   useSampleFeedback(sample)
   setAiLive(outlook&&!sample,sample?'demo':source)
   bindProjectBoard(outlook?service:undefined)
@@ -924,7 +930,127 @@ function makeCard(mail:Mail,config:Record<string,unknown>,hint?:string,caseState
   views.bindCard(card,mail.id)
   return card
 }
+function syncSaveView() {
+  el<HTMLButtonElement>('saveView').hidden=!search.value.trim() || !!semantic?.active()
+}
+function demoArchiveFolder() {
+  const path=getArchiveScope()
+  return path?demoFolders.find(folder=>folder.path===path || folder.name===path)?.name:undefined
+}
+let refreshQuickEditor=()=>{}
+async function applyQuickStep(id:string) {
+  const step=loadQuickSteps().find(item=>item.id===id)
+  if(!step)return
+  const todo=mails.filter(mail=>views.selection().includes(mail.id))
+  if(!todo.length){showToast('Zuerst eine Karte auswählen.');return}
+  if(!hasMailbox())return
+  const patch=compileQuickStep(step,localDay())
+  const liveArchive=isLive()?archiveFolder(false):undefined
+  const archiving=todo.filter(mail=>isLive()?isInInbox(mail):mail.folder==='Posteingang')
+  if(isLive() && patch.archive && liveArchive && archiving.length){
+    const label=todo.length===1?'„'+todo[0].subject+'“':todo.length+' Mails'
+    let question=patch.status==='Erledigt'
+      ?label+' als erledigt markieren und '+archiving.length+' aus dem Posteingang nach „'+(liveArchive.path||liveArchive.name)+'“ archivieren?'
+      :archiving.length+(archiving.length===1?' Mail':' Mails')+' aus dem Posteingang nach „'+(liveArchive.path||liveArchive.name)+'“ archivieren?'
+    const needsAllow=!mayMove()
+    if(needsAllow)question='Das Board darf noch keine Mails in Outlook verschieben. Jetzt erlauben und '+question
+    if(!await confirmMove(question,needsAllow?'Erlauben und verschieben':'Verschieben'))return
+    if(needsAllow){
+      updateConfig({allow_move:true})
+      const toggle=document.querySelector<HTMLInputElement>('#allowMove')
+      if(toggle)toggle.checked=true
+    }
+  }
+  const skippedText=(skipped:boolean)=>skipped?step.name+'. Nicht archiviert, kein Archivziel.':step.name
+  if(!isLive()){
+    let skipped=false
+    const events:Counter[]=[]
+    changeDemo(()=>{
+      const target=demoArchiveFolder()
+      for(const mail of todo){
+        const inInbox=mail.folder==='Posteingang'
+        if(archiveSkipReason(patch,{inInbox,archiveFolder:target}))skipped=true
+        const next=applyPatch(mail,patch,{inInbox,archiveFolder:target,focusTag:FOCUS_TAG})
+        mail.status=next.status
+        mail.folder=next.folder
+        mail.tags=next.tags
+        mail.followUp=next.followUp
+        mail.snoozeUntil=next.snoozeUntil
+        mail.note=next.note
+        if(patch.followUp)events.push('followed_up')
+        if(patch.snoozeUntil)events.push('snoozed')
+      }
+    },events,step.name)
+    showToast(skippedText(skipped),undoThisStep())
+    return
+  }
+  if(busy){notify('Das Board ist gerade beschäftigt. Bitte gleich noch einmal versuchen.');return}
+  let skipped=false
+  await exclusive(async()=>{
+    mutationVersion++
+    const before=undoMarker()
+    await service!.writeBatch(async()=>{
+      const batch=service!.begin(step.name)
+      const errors:string[]=[]
+      let succeeded=0
+      for(const mail of todo){
+        try{
+          if(!mail.folderId)throw new Error('Quellordner fehlt. Bitte Outlook aktualisieren.')
+          const inInbox=isInInbox(mail)
+          const target=liveArchive && (liveArchive.path||liveArchive.name||liveArchive.id)
+          if(archiveSkipReason(patch,{inInbox,archiveFolder:target}))skipped=true
+          if(patch.status && needsStatus(mail,patch.status)){
+            await service!.status(batch,mail.id,mail.folderId,patch.status)
+            mail.status=patch.status
+            mail.hasStatus=true
+          }
+          if(patch.followUp!==undefined){
+            await service!.field(batch,mail.id,mail.folderId,'followUp',patch.followUp)
+            mail.followUp=patch.followUp
+            cockpit.record('followed_up')
+          }
+          if(patch.snoozeUntil!==undefined){
+            await service!.field(batch,mail.id,mail.folderId,'snoozeUntil',patch.snoozeUntil)
+            mail.snoozeUntil=patch.snoozeUntil
+            cockpit.record('snoozed')
+          }
+          if(patch.note!==undefined){
+            await service!.field(batch,mail.id,mail.folderId,'note',patch.note)
+            mail.note=patch.note
+          }
+          if(patch.focus!==undefined){
+            const wanted=applyPatch(mail,{focus:patch.focus},{inInbox:false,focusTag:FOCUS_TAG}).tags
+            mail.tags=await service!.tags(batch,mail.id,mail.folderId,mail.tags,wanted)
+          }
+          if(patch.archive && inInbox && liveArchive){
+            await service!.move(batch,mail.id,mail.folderId,liveArchive.id,false)
+            mails=mails.filter(item=>item!==mail)
+          }
+          succeeded++
+        }catch(error){errors.push(errorText(error))}
+      }
+      render()
+      try{await refresh()}catch(error){errors.push('Aktualisieren: '+errorText(error))}
+      const extra=skipped?' Nicht archiviert, kein Archivziel.':''
+      if(errors.length)notify(succeeded+' von '+todo.length+' geändert.'+extra+' '+errors.join(' · '))
+      else if(undoMarker()!==before){notify('');showToast(step.name+extra,undoThisStep())}
+      else{notify('');showToast(step.name+extra+' (in Outlook war das schon so)')}
+    })
+  })
+}
+function saveCurrentView() {
+  const error=el('saveViewError')
+  const result=rememberView(loadSavedViews(),el<HTMLInputElement>('saveViewName').value,search.value)
+  if(!result.ok){error.textContent=result.reason;notify(result.reason);return}
+  if(!saveSavedViews(result.views)){error.textContent='Die Sicht konnte nicht gespeichert werden.';notify(error.textContent);return}
+  error.textContent=''
+  notify('')
+  el<HTMLDialogElement>('saveViewDialog').close()
+  showToast('Sicht gemerkt.')
+  render()
+}
 function render() {
+  syncSaveView()
   const restorePlace=views.rememberPlace()
   const archiveButton=el<HTMLButtonElement>('archiveDone')
   if(archiveButton){
@@ -955,7 +1081,8 @@ function render() {
   caseSuggest?.refresh()
   calendarView?.refresh()
   views.sync(mails)
-  const visible=views.filter(mails.filter(m=>(isLive()||!scope||m.folder===scope)&&(semantic?.active()?semantic.matches(m,x=>matchesQuery(x,search.value)):matchesQuery(m,search.value))))
+  const operators=boardFilterUsesOperators(!!semantic?.active())
+  const visible=views.filter(mails.filter(m=>(isLive()||!scope||m.folder===scope)&&(operators?matchesSearch(m,search.value,{today:localDay(),triageAt:lastTriage(isLive())}):semantic?.active()?semantic.matches(m,x=>matchesQuery(x,search.value)):matchesQuery(m,search.value))))
   el('title').textContent=!hasMailbox()?'Outlook-Postfach':isLive()?(activeTransport==='server-demo'?'Beispielpostfach · ':'Outlook · ')+(scope==='__backlog'?'Aufräumen':folders.find(f=>f.id===scope)?.name||'Alle Mails'):scope||'Alle Mails'
   semantic?.sync()
   el('summary').textContent=!hasMailbox()?'':views.summary(visible.length,mails.length,search.value,scope==='__backlog'?'Aufräumen':folders.find(f=>f.id===scope)?.name||scope)+(semantic?.hint()?' · '+semantic.hint():'')
@@ -1033,7 +1160,8 @@ async function start() {
     setField:(id,field,value)=>change([id],{kind:field,value}),setTags:(id,_previous,value)=>change([id],{kind:'tags',value}),
     toggleFocus,
     assignCase:ids=>cases?.openAssign(ids),
-    caseSuggestion:id=>{const m=mails.find(x=>x.id===id);return m&&caseSuggest?caseSuggest.suggestionFor(m):undefined}})
+    caseSuggestion:id=>{const m=mails.find(x=>x.id===id);return m&&caseSuggest?caseSuggest.suggestionFor(m):undefined},
+    runQuickStep:id=>{void applyQuickStep(id)}})
   let previousScope=''
   const overdueDays=()=>Number(getLegacyConfig().overdue_days??5)
   const assign=async(ids:string[],name:string,on:boolean)=>{await assignCase(ids,name,on)}
@@ -1232,10 +1360,27 @@ async function start() {
   // Bei großen Postfächern kostet jedes Neuzeichnen spürbar; dort wartet die Suche kurz auf das Tippende.
   let searchTimer=0
   search.oninput=()=>{
+    syncSaveView()
     if(semantic?.active())return
     clearTimeout(searchTimer)
     if(mails.length<1000)render()
     else searchTimer=window.setTimeout(()=>{if(!semantic?.active())render()},180)
+  }
+  el('saveView').onclick=()=>{
+    el('saveViewError').textContent=''
+    el<HTMLInputElement>('saveViewName').value=''
+    el<HTMLDialogElement>('saveViewDialog').showModal()
+    el<HTMLInputElement>('saveViewName').focus()
+  }
+  el('saveViewCancel').onclick=()=>el<HTMLDialogElement>('saveViewDialog').close()
+  el('saveViewOk').onclick=saveCurrentView
+  el<HTMLDialogElement>('saveViewDialog').querySelector('form')!.onsubmit=event=>{event.preventDefault();saveCurrentView()}
+  const quickEditor=mountQuickStepEditor(el('quickStepsBody'))
+  refreshQuickEditor=()=>{if(el<HTMLDialogElement>('quickStepsDialog').open)quickEditor.refresh()}
+  el('quickStepsOpen').onclick=()=>{
+    el<HTMLDetailsElement>('moreTools').open=false
+    quickEditor.refresh()
+    el<HTMLDialogElement>('quickStepsDialog').showModal()
   }
   semantic=initSemanticSearch({mails:()=>mails,render,input:search,toggle:el<HTMLButtonElement>('semanticToggle')})
   views.setRelevance(()=>semantic?.relevance())
@@ -1289,7 +1434,8 @@ async function start() {
   document.addEventListener('keydown',e=>{
     if(e.defaultPrevented||!(e.ctrlKey||e.metaKey))return
     if(e.key.toLowerCase()==='f'&&!document.querySelector('dialog[open]')){e.preventDefault();search.focus()}
-    if(e.key.toLowerCase()==='z'&&!(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) && !el<HTMLDialogElement>('moveConfirm').open){e.preventDefault();void undo()}
+    const undoBlocked=el<HTMLDialogElement>('moveConfirm').open || el<HTMLDialogElement>('saveViewDialog').open || el<HTMLDialogElement>('quickStepsDialog').open
+    if(e.key.toLowerCase()==='z'&&!(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) && !undoBlocked){e.preventDefault();void undo()}
   })
   sourceUpdated([],'offline',[],'')
   if(service)await connect()

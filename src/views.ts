@@ -5,7 +5,10 @@ import {shortcutFor} from './shortcuts'
 import type {ShortcutAction} from './shortcuts'
 import {showView} from './tabs'
 import {dateTerms} from './date-terms'
-import {getLegacyConfig, textSnippets,updateConfig} from './data-settings'
+import {ask, getLegacyConfig, textSnippets,updateConfig} from './data-settings'
+import {loadQuickSteps, loadSavedViews, saveSavedViews} from './planning-store'
+import {removeView} from './saved-views'
+import {quickStepCommandLabel} from './quick-steps'
 import {element, button} from './dom'
 import type {Focus, Group, Sort, Split, ViewMail} from './views-logic'
 export {matchesQuery} from './views-logic'
@@ -31,6 +34,7 @@ type BoardActions={
   toggleFocus?(ids:string[]):AsyncAction
   assignCase?(ids:string[]):void
   caseSuggestion?(id:string):{name:string;accept():void;dismiss():void}|undefined
+  runQuickStep?(id:string):AsyncAction
 }
 /** Filter und Suche, die die Morgen-Triage beim Start merkt und beim Ende wiederherstellt. */
 export type ViewState={search:string;focus:Focus;split:string;tag:string}
@@ -84,6 +88,8 @@ export class BoardViews {
   private vipTokens:string[]=[]
   private overdueDays=5
   private resetButton=button('Zurücksetzen',()=>this.clearFilters())
+  private savedHost=element('div')
+  private savedStamp=''
   private zoom=Number(remembered('zoom'))||100
   private relevance:(()=>ReadonlyMap<string,number>|undefined)|undefined
   private extra:((mail:ViewMail)=>boolean)|undefined
@@ -125,6 +131,9 @@ export class BoardViews {
       this.focusButtons.set(key,b)
       document.getElementById('focusViews')?.append(b)
     }
+    this.savedHost.id='savedViews'
+    document.getElementById('focusViews')?.append(this.savedHost)
+    this.paintSavedViews()
     this.applyZoom()
     document.addEventListener('keydown',e=>this.key(e))
     document.addEventListener('board-commands',event=>{
@@ -132,6 +141,7 @@ export class BoardViews {
       for(const [label,offset] of [['Board vergrößern',10],['Board verkleinern',-10],['Zoom auf 100 %',0]] as const){
         entries.push({label,run:()=>this.changeZoom(offset)})
       }
+      for(const step of loadQuickSteps())entries.push({label:quickStepCommandLabel(step.name),run:()=>{void this.api.runQuickStep?.(step.id)}})
       const ids=[...this.selected],first=this.byId.get(ids[0])
       if(!first)return
       for(const state of statuses)entries.push({label:'Status für Auswahl: '+state,run:()=>void this.perform(()=>this.api.changeStatus(ids,state))})
@@ -198,6 +208,31 @@ export class BoardViews {
     document.getElementById('activeViewCount')!.textContent=viewCount?' · '+viewCount:''
     this.resetButton.disabled=!(search?.value || this.api.hasScope?.() || this.tag.value || this.split.value || this.focus!=='all')
     this.updateCounter()
+    this.paintSavedViews()
+  }
+  private paintSavedViews() {
+    const saved=loadSavedViews()
+    const stamp=saved.map(view=>view.id+'\u0000'+view.name+'\u0000'+view.query).join('\n')
+    if(stamp===this.savedStamp)return
+    this.savedStamp=stamp
+    this.savedHost.replaceChildren(...saved.map(view=>{
+      const row=element('div','','saved-view')
+      const open=button(view.name,()=>{
+        const box=document.getElementById('search') as HTMLInputElement|null
+        if(box)box.value=view.query
+        this.api.render()
+      })
+      const remove=button('Sicht entfernen',()=>{
+        void ask(document.body,'Sicht „'+view.name+'“ entfernen?','Entfernen').then(ok=>{
+          if(!ok)return
+          if(!saveSavedViews(removeView(loadSavedViews(),view.id)))return
+          this.savedStamp=''
+          this.paintSavedViews()
+        })
+      },view.name+' entfernen')
+      row.append(open,remove)
+      return row
+    }))
   }
   filter<T extends ViewMail>(mails:T[]) {
     const today=localDay()
