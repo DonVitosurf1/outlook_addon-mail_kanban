@@ -39,7 +39,7 @@ export const shortcuts:readonly Shortcut[] = [
   s('Karte','note','K','Notiz bearbeiten'),
   s('Karte','focus','F','Karten in den Fokus nehmen oder herausnehmen'),
   s('Karte','navigate','Pfeiltasten','Zwischen Karten und Spalten wechseln (mit Umschalt: Auswahl erweitern)'),
-  s('Board','search','Strg+F','Suche aufrufen'),
+  s('Board','search','Strg+F','Suche aufrufen (von:, an:, betreff:, ordner:, kategorie:, status:, seit:, bis:, hat:anhang, anhang:nein, älter:N, neuer:N, "Phrase", -wort)'),
   s('Board','escape','Escape','Vorschau schließen, dann Auswahl aufheben, dann Filter zurücksetzen'),
   s('Board','undo','Strg+Z','Letzte Aktion rückgängig machen'),
   s('Board','zoom-in','Strg+Plus','Board vergrößern'),

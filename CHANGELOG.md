@@ -4,8 +4,8 @@ Jede Version beginnt mit `## x.y.z`. Die Zeilen mit `- ` zeigt das Board nach ei
 
 ## 0.2.3
 
-- Die Suche versteht Operatoren: von:, an:, betreff:, ordner:, kategorie:, status:, anhang:ja, älter:30 und neuer:7, dazu "Phrasen in Anführungszeichen" und -wort zum Ausschließen.
-- Unter dem Suchfeld erscheinen während der Suche Filter-Chips, die diese Operatoren ins Feld schreiben.
+- Die Suche versteht zusätzlich "Phrasen in Anführungszeichen", -wort zum Ausschließen (auch -status:erledigt), anhang:ja/nein sowie älter:30 und neuer:7 (Tage). Werte mit Leerzeichen gehen in Anführungszeichen, etwa von:"Max Muster".
+- Unter dem Suchfeld erscheinen während der Suche Filter-Chips, die Operatoren ins Feld schreiben: Mit Anhang, Älter als 30 Tage, Letzte 7 Tage und Nur Warten. Bei aktiver Bedeutungssuche (≈) sind sie ausgeblendet, weil Operatoren dort nicht gelten.
 - Nach einem Update zeigt das Board einmal, was neu ist. Über Strg+K „Was ist neu“ lässt sich die Liste jederzeit wieder öffnen.
 - Ablageregeln ohne Wert (etwa „domain:“ oder „@“) oder mit unvollständiger Adresse werden beim Speichern abgewiesen und nie angewendet.
 - Unerwartete Fehler erscheinen als Hinweis, das Board läuft weiter. Eine Karte, die sich nicht anzeigen lässt, erscheint als Platzhalter.

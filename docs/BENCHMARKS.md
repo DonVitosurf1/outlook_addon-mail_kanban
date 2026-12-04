@@ -16,28 +16,28 @@ Die Messung läuft nicht in der CI, weil die Zeiten auf geteilten Rechnern von G
 
 | Messung | Median (ms) | 95. Perzentil (ms) |
 |---|---:|---:|
-| Suche ein Wort | 6.48 | 7.79 |
-| Suche von: + anhang:ja + älter:30 | 0.32 | 0.44 |
-| Phrase | 6.35 | 6.82 |
-| Heute dran | 0.57 | 0.74 |
-| Sortieren (neueste zuerst) | 26.46 | 27.83 |
-| Gruppieren nach Ordner | 0.45 | 0.66 |
+| Suche ein Wort | 8.06 | 8.77 |
+| Suche von: + hat:anhang + älter:30 | 2.76 | 3.03 |
+| Phrase | 8.59 | 9.28 |
+| Heute dran | 0.57 | 0.92 |
+| Sortieren (neueste zuerst) | 27.17 | 28.99 |
+| Gruppieren nach Ordner | 0.39 | 0.54 |
 
 ### 20000 Mails
 
 | Messung | Median (ms) | 95. Perzentil (ms) |
 |---|---:|---:|
-| Suche ein Wort | 26.86 | 28.68 |
-| Suche von: + anhang:ja + älter:30 | 0.90 | 1.36 |
-| Phrase | 26.51 | 28.26 |
-| Heute dran | 2.52 | 2.91 |
-| Sortieren (neueste zuerst) | 135.70 | 139.45 |
-| Gruppieren nach Ordner | 1.51 | 2.00 |
+| Suche ein Wort | 34.02 | 35.49 |
+| Suche von: + hat:anhang + älter:30 | 12.38 | 13.20 |
+| Phrase | 34.15 | 36.22 |
+| Heute dran | 2.65 | 3.07 |
+| Sortieren (neueste zuerst) | 138.66 | 144.45 |
+| Gruppieren nach Ordner | 1.67 | 2.12 |
 
 ## Auffällig
 
-- **Sortieren** (`orderCards`, neueste zuerst) braucht bei 20.000 Mails rund 136 ms und ist damit der langsamste Schritt, der bei jedem Neuzeichnen anfällt. Die anderen Schritte bleiben unter 30 ms. Behoben ist das noch nicht.
-- **Suche über alle Felder** wächst mit der Textmenge (27 ms bei 20.000 Mails). Bei mehr als 1.000 Mails wartet das Board ohnehin 180 ms auf das Tippende. Operatoren wie `von:` oder `anhang:ja` sind schneller, weil sie früh aussortieren.
+- **Sortieren** (`orderCards`, neueste zuerst) braucht bei 20.000 Mails rund 140 ms und ist damit der langsamste Schritt, der bei jedem Neuzeichnen anfällt. Die anderen Schritte bleiben unter 40 ms. Behoben ist das noch nicht.
+- **Suche über alle Felder** wächst mit der Textmenge (34 ms bei 20.000 Mails). Bei mehr als 1.000 Mails wartet das Board ohnehin 180 ms auf das Tippende. Operatoren wie `von:` oder `hat:anhang` sind schneller, weil sie früh aussortieren.
 
 ## Selbst wiederholen
 

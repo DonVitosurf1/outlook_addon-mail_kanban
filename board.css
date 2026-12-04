@@ -191,6 +191,10 @@ main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .search-icon { width: .75rem; height: .75rem; border: 1.5px solid currentColor; border-radius: 50%; position: relative; flex: none; margin-right: .15rem; }
 .search-icon::after { content:""; position:absolute; width:.4rem; height:1.5px; background:currentColor; transform:rotate(45deg); top:95%; left:85%; }
 .semantic-toggle { flex: none; padding: .1rem .55rem; min-height: 1.7rem; font-size: .75rem; border-radius: 999px; border: 1px solid var(--edge); background: var(--soft); color: inherit; }
+.search-chips { display: flex; flex-wrap: wrap; gap: .35rem; margin: -.2rem 0 .55rem; }
+.search-chips[hidden] { display: none; }
+.search-chips button { border-radius: 999px; padding: .15rem .65rem; font-size: .85rem; }
+.search-chips button[aria-pressed=true] { background: var(--pressed-bg); color: var(--pressed-ink); border-color: var(--accent); }
 .card.card-broken { border-style: dashed; color: var(--muted); font-style: italic; }
 .semantic-toggle[aria-pressed=true] { background: var(--accent-ink); color: var(--surface); border-color: var(--accent-ink); }
 .mail-similar { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: .75rem; }

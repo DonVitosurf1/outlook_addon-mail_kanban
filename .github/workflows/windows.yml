@@ -73,7 +73,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $python tests/a11y-smoke.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($check in 'folder-pins-smoke', 'shortcuts-smoke', 'folder-history-smoke', 'folder-history-ui-smoke', 'whats-new-smoke') {
+          foreach ($check in 'folder-pins-smoke', 'shortcuts-smoke', 'folder-history-smoke', 'folder-history-ui-smoke', 'whats-new-smoke', 'search-chips-smoke') {
             & $python "tests/$check.py"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }

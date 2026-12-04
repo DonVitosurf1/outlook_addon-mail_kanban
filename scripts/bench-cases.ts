@@ -2,7 +2,8 @@
  * Leistungsmessung der Board-Logik (npm run bench). Gemessen wird nur die Rechenarbeit im Board,
  * nicht der Zugriff auf Outlook. Das Beispielpostfach entsteht aus einem festen Seed, jede Messung sieht dieselben Mails.
  */
-import {groupCards, matchesFocus, matchesQuery, orderCards, type ViewMail} from '../src/views-logic'
+import {groupCards, matchesFocus, orderCards, type ViewMail} from '../src/views-logic'
+import {matchesSearch} from '../src/search-query'
 
 const SEED=20261204
 const TODAY='2026-12-04'
@@ -46,9 +47,9 @@ export function runBench(sizes:number[],runs:number):string{
   for(const size of sizes){
     const mails=makeMails(size)
     const cases:[string,()=>unknown][]=[
-      ['Suche ein Wort',()=>mails.filter(m=>matchesQuery(m,'rechnung42',TODAY))],
-      ['Suche von: + anhang:ja + älter:30',()=>mails.filter(m=>matchesQuery(m,'von:"absender 7" anhang:ja älter:30',TODAY))],
-      ['Phrase',()=>mails.filter(m=>matchesQuery(m,'"angebot rechnung"',TODAY))],
+      ['Suche ein Wort',()=>mails.filter(m=>matchesSearch(m,'rechnung42',{today:TODAY}))],
+      ['Suche von: + hat:anhang + älter:30',()=>mails.filter(m=>matchesSearch(m,'von:"absender 7" hat:anhang älter:30',{today:TODAY}))],
+      ['Phrase',()=>mails.filter(m=>matchesSearch(m,'"angebot rechnung"',{today:TODAY}))],
       ['Heute dran',()=>mails.filter(m=>matchesFocus(m,'today',TODAY))],
       ['Sortieren (neueste zuerst)',()=>orderCards(mails,'recent')],
       ['Gruppieren nach Ordner',()=>groupCards(mails,'folder')],

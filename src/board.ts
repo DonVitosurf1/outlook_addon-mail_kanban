@@ -47,6 +47,7 @@ import './setup-compare'
 import './setup-inbox'
 import {element as tag} from './dom'
 import { initWhatsNew } from './whats-new-ui'
+import { initSearchChips } from './search-chips'
 import { installErrorGuard } from './error-guard'
 
 type Counter='filed'|'followed_up'|'snoozed'
@@ -72,6 +73,7 @@ const demoFolders:Folder[] = [...new Set(['Posteingang','Organisation','Pipetten
 const el = <T extends HTMLElement>(id:string) => document.getElementById(id) as T
 const search = el<HTMLInputElement>('search')
 let semantic:ReturnType<typeof initSemanticSearch<Mail>>|undefined
+const syncSearchChips=initSearchChips(search,el('searchChips'),()=>boardFilterUsesOperators(!!semantic?.active()))
 installErrorGuard(text=>showToast(text))
 initWhatsNew()
 const dialog = el<HTMLDialogElement>('detail')
@@ -1170,6 +1172,7 @@ function saveCurrentView() {
   render()
 }
 function render(keepReadingCard=false) {
+  syncSearchChips()
   syncSaveView()
   const restorePlace=views.rememberPlace(keepReadingCard)
   const archiveButton=el<HTMLButtonElement>('archiveDone')
