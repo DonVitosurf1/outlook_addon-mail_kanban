@@ -473,6 +473,28 @@ impl Ollama {
         Ok(parsed)
     }
 
+    pub async fn mail_action(&self, model: &str, action: &str, source: &str, instruction: &str) -> Result<Value> {
+        if !matches!(action, "revise" | "compose" | "translate" | "findings") || source.trim().is_empty() {
+            return Err("Ungültige Mail-Aktion.".into());
+        }
+        let metadata = self.local_metadata(model).await?;
+        let error = "Das Modell hat keine verwertbare Antwort geliefert.";
+        let data = self.ask(model, metadata.as_ref(), action, json!({"text": source, "anweisung": instruction}), None, error).await?;
+        if action != "findings" {
+            let text = data["text"].as_str().filter(|s| !s.trim().is_empty()).ok_or(error)?;
+            return Ok(json!({"text": text}));
+        }
+        let mut findings = Vec::new();
+        for row in data["findings"].as_array().ok_or(error)? {
+            let quote = row["quote"].as_str().ok_or(error)?;
+            let reason = row["reason"].as_str().ok_or(error)?;
+            if !quote.trim().is_empty() && source.contains(quote) && !reason.trim().is_empty() {
+                findings.push(json!({"quote": quote, "reason": reason}));
+            }
+        }
+        Ok(json!({"findings": findings}))
+    }
+
     /// Analyse einer Mail. `types`: Mail-Arten des Nutzers, leer = Standardarten aus `ai_prompts.json`.
     pub async fn analyze(&self, model: &str, mail: &Mail, folders: &[Folder], types: &[String]) -> Result<Analysis> {
         let metadata = self.local_metadata(model).await?;

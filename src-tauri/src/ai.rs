@@ -7,6 +7,11 @@ use std::sync::{Mutex, OnceLock};
 use tauri::Manager;
 
 #[tauri::command]
+pub async fn ai_mail_action(url: String, model: String, action: String, source: String, instruction: String) -> Result<serde_json::Value, String> {
+    Ollama::new(&url)?.with_shared_verification().mail_action(&model, &action, &source, &instruction).await
+}
+
+#[tauri::command]
 pub async fn ai_models(url: String) -> Result<Vec<String>, String> {
     Ollama::new(&url)?.with_shared_verification().models().await
 }

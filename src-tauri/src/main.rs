@@ -259,8 +259,8 @@ async fn outlook_draft(
 }
 
 #[tauri::command]
-async fn outlook_compose(to: String, subject: String) -> Result<String, String> {
-    run_helper(compose_args(&to, &subject)?).await
+async fn outlook_compose(to: String, subject: String, text: Option<String>) -> Result<String, String> {
+    run_helper(compose_args(&to, &subject, text.as_deref())?).await
 }
 
 #[tauri::command]
@@ -294,6 +294,13 @@ async fn outlook_training(folder: String, limit: u32, days: u32) -> Result<Strin
         days.to_string(),
     ])
     .await
+}
+
+#[tauri::command]
+async fn outlook_body(id: String, folder: String) -> Result<String, String> {
+    validate_id(&id)?;
+    validate_id(&folder)?;
+    run_helper(vec!["--body".into(), id, folder]).await
 }
 
 #[tauri::command]
@@ -372,6 +379,7 @@ fn main() {
             outlook_status,
             outlook_board,
             outlook_training,
+            outlook_body,
             outlook_thread,
             outlook_sent_style,
             outlook_correspondence,
@@ -385,6 +393,7 @@ fn main() {
             projects::project_create,
             projects::project_rename,
             projects::project_move,
+            ai::ai_mail_action,
             ai::ai_models,
             ai::ai_model_info,
             ai::ai_analyze,

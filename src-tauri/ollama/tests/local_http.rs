@@ -1169,6 +1169,7 @@ async fn requests_match_the_shared_fixture() {
         let client = Ollama::new(&url).unwrap();
         let args = &case["args"];
         let ok = match name {
+            "mail_action" => client.mail_action("lokal", args["action"].as_str().unwrap(), args["source"].as_str().unwrap(), args["instruction"].as_str().unwrap()).await.unwrap() == case["antwort"],
             "analyze" => {
                 let folders: Vec<Folder> = from(&args["folders"]);
                 let types: Vec<String> = from(&args["types"]);

@@ -14,7 +14,7 @@ Protokoll (eine JSON-Zeile je Nachricht, UTF-8):
 damit die Rust-Seite ihn unverändert durchreichen kann. stdout gehört allein den
 Antworten; alles andere (Bereitschaft, Protokoll) geht auf stderr.
 
-Nur `--folders`, `--inbox`, `--board` und `--folder` sind portiert. Alle anderen
+Portiert sind Ordner, Karten, Volltext und neue Outlook-Entwürfe. Alle anderen
 Befehle liefern bewusst einen klaren Fehler, damit die App nichts still Falsches tut.
 """
 
@@ -123,6 +123,33 @@ class OutlookBackend:
         self._root_id = inbox.Parent.EntryID
         log("mit Outlook verbunden")
 
+    def body(self, mail_id, folder_id):
+        self._connect()
+        mail = self._ns.GetItemFromID(mail_id, self._store)
+        if (mail.Class != 43 or not _same(mail.Parent.EntryID, folder_id)
+                or not _same(mail.Parent.StoreID, self._store)):
+            raise ValueError("Die Nachricht befindet sich nicht mehr im ausgewählten Ordner.")
+        if _encrypted(mail):
+            raise ValueError("Verschlüsselter Nachrichtentext ist nicht verfügbar.")
+        return {"text": mail.Body or ""}
+
+    def compose(self, to, subject, text=""):
+        self._connect()
+        if (not subject.strip() or len(subject) > 255 or len(to) > 320
+                or any(not c.isprintable() for c in subject + to)):
+            raise ValueError("Ungültiger Empfänger oder Betreff.")
+        draft = self._ns.Application.CreateItem(0)
+        if to:
+            draft.To = to
+        draft.Subject = subject
+        draft.Display(False)
+        if text:
+            document = draft.GetInspector.WordEditor
+            insert = text.replace("\r\n", "\n").replace("\n", "\r")
+            if document.Content.Text.strip():
+                insert += "\r\r"
+            document.Range(0, 0).InsertBefore(insert)
+
     def _folder(self, folder_id: str):
         return self._ns.GetFolderFromID(folder_id, self._store)
 
@@ -222,7 +249,7 @@ class OutlookBackend:
             "sender": _get(mail, "SenderName", ""), "senderEmail": sender_email,
             "received": _iso(_naive(getattr(mail, "ReceivedTime", None))),
             "conversationId": _get(mail, "ConversationID", ""),
-            "body": _get(mail, "Body", "")[:BODY_LIMIT],
+            "body": "" if _encrypted(mail) else _get(mail, "Body", "")[:BODY_LIMIT],
             "status": status or "Offen", "hasStatus": bool(status),
             "tags": tags, "attachments": _files(mail), "isSent": is_sent,
             "recipients": _get(mail, "To", "") if is_sent else "",
@@ -234,6 +261,11 @@ class OutlookBackend:
 # ---------------------------------------------------------------------------
 # Hilfsfunktionen
 # ---------------------------------------------------------------------------
+
+
+def _encrypted(mail):
+    kind = (mail.MessageClass or "").casefold()
+    return kind.startswith("ipm.note.smime") and "multipartsigned" not in kind
 
 
 def _same(a, b) -> bool:
@@ -322,6 +354,11 @@ def handle(backend, args):
         time.sleep(_int(args[1] if len(args) > 1 else "0", 0, 600000, 0) / 1000)
         return json.dumps("slept")
 
+    if backend.name == "outlook" and command == "--body" and len(args) == 3:
+        return json.dumps(backend.body(*args[1:]), ensure_ascii=False)
+    if backend.name == "outlook" and command == "--compose" and len(args) in (3, 4):
+        backend.compose(*args[1:])
+        return "null"
     if command == "--folders":
         return json.dumps(backend.folders(), ensure_ascii=False)
 
@@ -331,7 +368,7 @@ def handle(backend, args):
 
     raise NotImplementedError(
         f"Befehl im Server-Modus noch nicht portiert: {command}. "
-        f"Nur --folders, --inbox, --board und --folder sind im Versuch enthalten."
+        f"Verfügbar sind Ordner und Karten sowie im Live-Modus Volltext und neue Entwürfe."
     )
 
 

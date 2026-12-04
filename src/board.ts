@@ -10,7 +10,8 @@ import demo from './demo.json'
 import { countsAsFiling, LiveBoard, omittedFolderNote, type Folder, type Invoke } from './live'
 import { BUSY_UNDO, UNDO_FAILED, offerUndoSkip } from './undo-ui'
 import { initSemanticSearch, renderSimilar } from './semantic-search'
-import { type FeedbackRevert, setAiLive, suggestFolder, recordFiling, renderAiSettings, renderAnalysis, restoreAnalysis, rejectSuggestion, bindAiBoard, queueAnalyses, trustedFolderBatch } from './ai'
+import { readerActions } from './mail-actions'
+import { runMailAction, localAiEnabled, type FeedbackRevert, setAiLive, suggestFolder, recordFiling, renderAiSettings, renderAnalysis, restoreAnalysis, rejectSuggestion, bindAiBoard, queueAnalyses, trustedFolderBatch } from './ai'
 import { BoardViews, matchesQuery } from './views'
 import { initCorrespondence, demoSentRows } from './correspondence'
 import { initCockpit, recordWeekly } from './cockpit'
@@ -832,6 +833,14 @@ function fillDetail(mail:Mail) {
   date.textContent=date.dateTime?detailDate.format(new Date(timestamp)):''
   el('readerTags').replaceChildren(...mail.tags.map(name=>tag('span',name)))
   el('body').textContent=mail.body
+  const actions=el('readerAiActions')
+  actions.replaceChildren()
+  if(isLive()&&localAiEnabled())readerActions(actions,el('body'),mail.body,async()=>{
+    const raw=await service!.invoke<string>('outlook_body',{id:mail.id,folder:mail.folderId})
+    const data=JSON.parse(raw)
+    if(typeof data?.text!=='string')throw new Error('Nachrichtentext fehlt.')
+    return data.text
+  },()=>version===suggestionVersion&&dialog.open&&isLive(),runMailAction)
   el('attachments').replaceChildren(...(mail.attachments.length?[tag('strong','Anhänge'),...mail.attachments.map(name=>tag('span',name))]:[]))
   el<HTMLSelectElement>('status').value=mail.status
   el<HTMLSelectElement>('folder').value=mail.folderId||mail.folder
@@ -845,7 +854,7 @@ function fillDetail(mail:Mail) {
   renderAnalysis(el('analysis'),mail,choices,isLive()?(text:string)=>draft(mail,'reply',text):undefined,
     async(tags:string[])=>{await change([mail.id],{kind:'tags',value:tags})})
   showTasks(mail)
-  renderCaseSteps(el('caseSteps'),mail,{cases:()=>allCases(mails),canCompose:isLive,compose:composeMail})
+  renderCaseSteps(el('caseSteps'),mail,{cases:()=>allCases(mails),canCompose:isLive,compose:composeMail,mailAction:availableMailAction})
   fillCapacities(mail)
   renderSimilar(el('similar'),mail,{mails:()=>mails,open:pick})
   const suggest=el<HTMLButtonElement>('suggestFolder')
@@ -977,10 +986,11 @@ async function openOriginal(mail:Mail) {
   await exclusive(async()=>{await service!.invoke('outlook_open',{id:mail.id,folder:mail.folderId})})
 }
 /** Öffnet eine neue Mail in Outlook. Der Schreibpunkt bleibt offen. */
-async function composeMail(to:string,subject:string){
+function availableMailAction(){return isLive()&&localAiEnabled()?runMailAction:undefined}
+async function composeMail(to:string,subject:string,text?:string){
   if(!isLive()||!service){notify('Für einen Outlook-Entwurf zuerst Outlook-Mails laden.');return}
   await exclusive(async()=>{
-    const open=()=>service.invoke('outlook_compose',{to,subject})
+    const open=()=>service.invoke('outlook_compose',{to,subject,...(text===undefined?{}:{text})})
     if(pythonBoard==='live')await service.writeBatch(open);else await open()
     notify('Entwurf in Outlook geöffnet.')
   })
@@ -1057,7 +1067,7 @@ async function start() {
     openCase:name=>cases?.open(name)})
   let publishing=false
   cases=initCases({getMails:()=>mails,selection:()=>views.selection(),canAssign:hasMailbox,assign,onPick:pick,showOnBoard:name=>views.showTag(caseTag(name)),
-    canCompose:isLive,compose:composeMail,canPublish:isLive,publish:async name=>{
+    canCompose:isLive,compose:composeMail,mailAction:availableMailAction,canPublish:isLive,publish:async name=>{
       if(publishing)return
       publishing=true
       try{

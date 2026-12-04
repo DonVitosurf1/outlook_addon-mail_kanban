@@ -93,7 +93,7 @@ pub fn draft_args(id: &str, folder: &str, mode: &str, text: &str) -> Result<Vec<
 }
 
 /// `--compose` arguments for a new Outlook message. `to` may be empty.
-pub fn compose_args(to: &str, subject: &str) -> Result<Vec<String>, String> {
+pub fn compose_args(to: &str, subject: &str, text: Option<&str>) -> Result<Vec<String>, String> {
     let to = to.trim();
     let subject = subject.trim();
     if subject.is_empty() {
@@ -105,7 +105,14 @@ pub fn compose_args(to: &str, subject: &str) -> Result<Vec<String>, String> {
     if subject.chars().any(char::is_control) || to.chars().any(char::is_control) {
         return Err("Ungültiger Entwurf.".into());
     }
-    Ok(vec!["--compose".into(), to.into(), subject.into()])
+    let mut args = vec!["--compose".into(), to.into(), subject.into()];
+    if let Some(text) = text.filter(|s| !s.is_empty()) {
+        args.push(text.into());
+    }
+    if command_line_chars(&args) > MAX_COMMAND_LINE {
+        return Err("Der Entwurf ist zu lang für Outlook. Bitte kürzen.".into());
+    }
+    Ok(args)
 }
 
 #[cfg(test)]
@@ -168,10 +175,10 @@ mod tests {
     #[test]
     fn compose_requires_a_subject() {
         assert_eq!(
-            super::compose_args("  labor@example.test ", " Termin ").unwrap(),
+            super::compose_args("  labor@example.test ", " Termin ", None).unwrap(),
             vec!["--compose", "labor@example.test", "Termin"]
         );
-        assert!(super::compose_args("", "  ").is_err());
-        assert!(super::compose_args("a", &"b".repeat(256)).is_err());
+        assert!(super::compose_args("", "  ", None).is_err());
+        assert!(super::compose_args("a", &"b".repeat(256), None).is_err());
     }
 }

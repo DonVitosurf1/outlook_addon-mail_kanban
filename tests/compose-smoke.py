@@ -23,6 +23,15 @@ def main():
     assert draft.Subject == "Termin", draft.Subject
     draft.Display.assert_called_once_with(False)
 
+    draft.BodyFormat = 1
+    draft.Body = "Signatur"
+    call(service, "outlook_compose", {"to": "", "subject": "Test", "text": "Termin & Preis\nFreitag"})
+    assert draft.Body == "Termin & Preis\nFreitag\r\n\r\nSignatur"
+
+    draft.BodyFormat = 2
+    draft.HTMLBody = ""
+    call(service, "outlook_compose", {"subject": "Test", "text": "Betrag < 5"})
+    assert "<p>Betrag &lt; 5</p>" in draft.HTMLBody
     empty = Mock()
     try:
         call(empty, "outlook_compose", {"to": "", "subject": "  "})

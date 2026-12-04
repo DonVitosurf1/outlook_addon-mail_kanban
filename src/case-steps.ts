@@ -1,4 +1,5 @@
 /** Offene Vorgangsschritte im Lesebereich und das gemeinsame Formular für Erledigen und Schreiben. */
+import {caseDraft,type RunAction} from './mail-actions'
 import {buildCaseItem, caseNames, caseProgress, type Case, type CaseItem} from './planning-logic'
 import {newId, updateCase} from './planning-store'
 import {localDay} from './views-logic'
@@ -53,7 +54,8 @@ type StepMail={id:string;tags:string[]}
 type Options={
   cases():readonly Case[]
   canCompose():boolean
-  compose(to:string,subject:string):Promise<void>
+  mailAction?():RunAction|undefined
+  compose(to:string,subject:string,text?:string):Promise<void>
 }
 
 /** Zeigt die offenen Punkte der Vorgänge dieser Mail und legt neue Punkte an. */
@@ -109,6 +111,8 @@ export function renderCaseSteps(host:HTMLElement,mail:StepMail,options:Options){
           draw()
         },'Mit dieser Mail abhaken: '+item.text)
         row.append(draft,link)
+        const run=options.mailAction?.()
+        if(live&&run&&!item.done)caseDraft(row,current,item,run,options.compose)
       }
       list.append(row)
     }
