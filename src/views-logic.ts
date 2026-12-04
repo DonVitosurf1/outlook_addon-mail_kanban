@@ -3,7 +3,7 @@ export type ViewMail = {
   id: string; sender: string; subject: string; body: string; folder: string; status: string
   tags: string[]; attachments: string[]; note?: string; folderId?:string; folderPath?:string
   conversationId?: string; received?: string; statusSince?: string; followUp?: string; snoozeUntil?: string
-  deadline?: string; needsReply?: boolean; hasReply?: boolean; replyEvidence?:{id:string;sender:string;received?:string}; recipients?: string; isSent?:boolean
+  deadline?: string; needsReply?: boolean; conversation?: ''|'antworten'|'warten'|'kenntnis'|'erledigt'|'automatisch'; hasReply?: boolean; replyEvidence?:{id:string;sender:string;received?:string}; recipients?: string; isSent?:boolean
 }
 export type Focus = 'all' | 'today' | 'focus' | 'snoozed'
 /** Outlook-Kategorie, mit der F eine Karte in den Tagesfokus nimmt. */

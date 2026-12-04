@@ -3,7 +3,7 @@ import {dateHint} from './date-terms'
 import {dueReasons, FOCUS_TAG, localDay, matchesSplit, type ViewMail} from './views-logic'
 import {element as node} from './dom'
 
-type Mail = ViewMail & {aiSummary?:string;hasStatus?:boolean;aiTasks?:readonly unknown[]}
+type Mail = ViewMail & {aiSummary?:string;hasStatus?:boolean;aiTasks?:readonly unknown[];draftReady?:boolean}
 /** Fortschritt eines Vorgangs mit Checkliste, zu dem die Mail gehört. */
 export type CaseState = {name:string;tag:string;done:number;total:number}
 const same=(a:string,b:string)=>a.localeCompare(b,'de',{sensitivity:'base'})===0
@@ -127,7 +127,10 @@ export function renderCardContent(card:HTMLElement, mail:Mail, config:Record<str
   const flags:HTMLElement[]=[]
   if(attention.length)flags.push(flag('Fällig','due',attention.join(' · ')))
   if(mail.needsReply && ['Offen','In Bearbeitung'].includes(mail.status))flags.push(flag('Antwort nötig','reply'))
-  if(mail.tags.some(t=>same(t,FOCUS_TAG)))flags.push(flag('Fokus','focus','Im Tagesfokus (F)'))
+  if(mail.conversation==='kenntnis' && ['Offen','In Bearbeitung'].includes(mail.status))flags.push(flag('Zur Kenntnis','fyi','Information, keine Antwort nötig'))
+  if(mail.conversation==='warten' && ['Offen','In Bearbeitung'].includes(mail.status))flags.push(flag('Gegenseite','wait','Die Gegenseite schuldet die Antwort'))
+  if(mail.draftReady && mail.needsReply && ['Offen','In Bearbeitung'].includes(mail.status))flags.push(flag('Entwurf','draft','Antwortentwurf steht bereit'))
+  if(mail.tags.some(t=>same(t,FOCUS_TAG)))flags.push(flag('Fokus','focus','Im Tagesfokus'))
   if(matchesSplit(mail,'vip',vipList(config)))flags.push(flag('VIP','vip'))
   if(suggestion)flags.push(caseSuggestPill(suggestion))
   if(flags.length)cardRow(card,'flags').append(...flags)

@@ -508,6 +508,7 @@ impl Ollama {
             .retain(|t| !t.trim().is_empty() && t.chars().count() <= 30);
         result.arten.truncate(2);
         result.zusammenfassung = clip(&result.zusammenfassung, 700);
+        result = settle_analysis(&mail.sender, &mail.subject, &mail.attachments, result);
         result.aufgaben = result
             .aufgaben
             .into_iter()
@@ -1086,6 +1087,89 @@ fn earlier_messages(rows: &[Earlier]) -> Vec<serde_json::Value> {
         .collect()
 }
 
+const CONVERSATIONS: [&str; 5] = ["antworten", "warten", "kenntnis", "erledigt", "automatisch"];
+const MACHINE_LOCAL: [&str; 11] = [
+    "noreply",
+    "no-reply",
+    "donotreply",
+    "do-not-reply",
+    "mailer-daemon",
+    "postmaster",
+    "bounce",
+    "bounces",
+    "notification",
+    "notifications",
+    "newsletter",
+];
+const AUTOMATED_SUBJECTS: [&str; 19] = [
+    "automatische antwort",
+    "automatic reply",
+    "auto-reply",
+    "out of office",
+    "abwesenheits",
+    "einladung:",
+    "invitation:",
+    "angenommen:",
+    "abgelehnt:",
+    "accepted:",
+    "declined:",
+    "tentative:",
+    "vorläufig:",
+    "abgesagt:",
+    "canceled:",
+    "cancelled:",
+    "zugestellt:",
+    "unzustellbar",
+    "undeliverable",
+];
+
+/// Lokaler Teil der letzten Adresse im Absender, leer ohne erkennbare Adresse.
+fn address_local(sender: &str) -> String {
+    let lower = sender.to_lowercase();
+    let Some(at) = lower.rfind('@') else {
+        return String::new();
+    };
+    let local: String = lower[..at]
+        .chars()
+        .rev()
+        .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '%' | '+' | '-'))
+        .collect();
+    local.chars().rev().collect()
+}
+
+fn machine_local(local: &str) -> bool {
+    local.split(|c: char| c == '.' || c == '_' || c == '+').any(|piece| {
+        MACHINE_LOCAL.iter().any(|part| piece == *part || piece.starts_with(&format!("{part}-")) || piece.ends_with(&format!("-{part}")))
+    })
+}
+
+/// Newsletter, Benachrichtigung, Abwesenheit oder Kalendereinladung, ohne das Modell zu fragen.
+fn automated_mail(sender: &str, subject: &str, attachments: &[String]) -> bool {
+    if machine_local(&address_local(sender)) {
+        return true;
+    }
+    let subject = subject.trim().to_lowercase();
+    if AUTOMATED_SUBJECTS.iter().any(|prefix| subject.starts_with(prefix)) {
+        return true;
+    }
+    attachments.iter().any(|name| name.trim().to_lowercase().ends_with(".ics"))
+}
+
+/// Macht den Gesprächsstatus verbindlich. Automatische Post ist nie „Antwort nötig“.
+/// Ein unbekanntes oder fehlendes `gespraech` folgt `antwort_noetig`, sonst bleibt es leer.
+fn settle_analysis(sender: &str, subject: &str, attachments: &[String], mut result: Analysis) -> Analysis {
+    if automated_mail(sender, subject, attachments) {
+        result.gespraech = "automatisch".to_string();
+        result.antwort_noetig = false;
+        return result;
+    }
+    if !CONVERSATIONS.contains(&result.gespraech.as_str()) {
+        result.gespraech = if result.antwort_noetig { "antworten".to_string() } else { String::new() };
+    }
+    result.antwort_noetig = result.gespraech == "antworten";
+    result
+}
+
 fn attachment_names(names: &[String]) -> Vec<String> {
     names
         .iter()
@@ -1201,6 +1285,9 @@ pub struct Folder {
 pub struct Analysis {
     pub zusammenfassung: String,
     pub antwort_noetig: bool,
+    /// antworten, warten, kenntnis, erledigt oder automatisch. Leer bei älteren Antworten ohne das Feld.
+    #[serde(default)]
+    pub gespraech: String,
     pub frist: Option<String>,
     pub ordner: Option<String>,
     #[serde(default)]
@@ -1288,6 +1375,58 @@ mod tests {
         assert!(!is_cloud_name("qwen:7b"));
     }
     #[test]
+    fn conversation_overrides_the_model() {
+        let person = settle_analysis(
+            "Anna <anna@labor.de>",
+            "Rückfrage",
+            &[],
+            Analysis {
+                zusammenfassung: "Z".into(),
+                antwort_noetig: false,
+                gespraech: "antworten".into(),
+                frist: None,
+                ordner: None,
+                arten: vec![],
+                aufgaben: vec![],
+            },
+        );
+        assert!(person.antwort_noetig && person.gespraech == "antworten");
+        let fyi = settle_analysis(
+            "Anna <anna@labor.de>",
+            "Kurzer Stand",
+            &[],
+            Analysis {
+                zusammenfassung: "Z".into(),
+                antwort_noetig: true,
+                gespraech: "kenntnis".into(),
+                frist: None,
+                ordner: None,
+                arten: vec![],
+                aufgaben: vec![],
+            },
+        );
+        assert!(!fyi.antwort_noetig && fyi.gespraech == "kenntnis");
+        let machine = settle_analysis(
+            "Newsletter <no-reply@news.example>",
+            "Wochenrückblick",
+            &[],
+            Analysis {
+                zusammenfassung: "Z".into(),
+                antwort_noetig: true,
+                gespraech: "antworten".into(),
+                frist: None,
+                ordner: None,
+                arten: vec![],
+                aufgaben: vec![],
+            },
+        );
+        assert!(!machine.antwort_noetig && machine.gespraech == "automatisch");
+        let invite = settle_analysis("Anna <anna@labor.de>", "Besprechung", &["termin.ics".into()], person);
+        assert_eq!(invite.gespraech, "automatisch");
+        assert!(automated_mail("Abwesenheit", "Automatische Antwort: Anna", &[]));
+        assert!(!automated_mail("Anna <anna@labor.de>", "Einladung zum Fest", &[]));
+    }
+
     fn deadlines_require_valid_calendar_and_receipt_window() {
         assert!(plausible_deadline("2028-02-29", "2027-01-01"));
         for due in ["2027-02-29", "2026-12-31", "2030-05-18"] {

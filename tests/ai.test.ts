@@ -100,18 +100,19 @@ test('Neue Promptversion oder anderes Hintergrundmodell: Hintergrundanalyse erne
     {...mail,id:'P3',subject:'Neu',received:'2026-11-20T08:00:00',status:'Offen'}]
   bindAiBoard(()=>board,()=>['Labor'])
   localStorage.setItem('outlook-kanban-ai-settings-v1',JSON.stringify({enabled:true,auto:true,model:'modell-a'}))
+  const analyzed=()=>calls.filter(c=>c.cmd==='ai_analyze')
   await queueAnalyses()
-  assert.deepEqual(calls.map(c=>c.args.mail.subject),['Neu','Alt','Fertig'],'neueste zuerst, Erledigtes zuletzt')
-  assert.deepEqual(calls[0].args.types,['Anfrage','Angebot','Bestellung','Auftragsbestätigung','Lieferung','Rechnung','Reklamation','Termin','Info'])
-  await queueAnalyses();assert.equal(calls.length,3,'aktuelle Analysen werden nicht wiederholt')
+  assert.deepEqual(analyzed().map(c=>c.args.mail.subject),['Neu','Alt','Fertig'],'neueste zuerst, Erledigtes zuletzt')
+  assert.deepEqual(analyzed()[0].args.types,['Anfrage','Angebot','Bestellung','Auftragsbestätigung','Lieferung','Rechnung','Reklamation','Termin','Info'])
+  await queueAnalyses();assert.equal(analyzed().length,3,'aktuelle Analysen werden nicht wiederholt')
   localStorage.setItem('outlook-kanban-ai-settings-v1',JSON.stringify({enabled:true,auto:true,model:'modell-b'}))
-  await queueAnalyses();assert.equal(calls.length,6,'anderes Hintergrundmodell analysiert neu')
-  assert.ok(calls.slice(3).every(c=>c.args.model==='modell-b'))
+  await queueAnalyses();assert.equal(analyzed().length,6,'anderes Hintergrundmodell analysiert neu')
+  assert.ok(analyzed().slice(3).every(c=>c.args.model==='modell-b'))
   // Eine ältere Promptversion gilt als veraltet.
   const key='outlook-kanban-ai-cache-v1', stored=JSON.parse(localStorage.getItem(key)!)
   for(const entry of Object.values(stored.entries) as {version?:number}[])entry.version=1
   localStorage.setItem(key,JSON.stringify(stored));setAiLive(false);setAiLive(true)
-  await queueAnalyses();assert.equal(calls.length,9,'ältere Promptversion analysiert neu')
+  await queueAnalyses();assert.equal(analyzed().length,9,'ältere Promptversion analysiert neu')
   assert.equal(JSON.parse(localStorage.getItem(key)!).entries[Object.keys(stored.entries)[0]].version,PROMPT_VERSION)
   assert.deepEqual(analysisOrder([{...mail,status:'Erledigt',received:'2026-12-01'},{...mail,received:'2026-01-01'}]).map(m=>m.received),['2026-01-01','2026-12-01'])
 })
@@ -335,6 +336,37 @@ test('Einbettung: nach einem Fehler erst nach der Wartezeit erneut, Erfolg und Q
     setAiLive(false);setAiLive(true)
     await queueAnalyses();assert.equal(calls.length,6)
   }finally{Date.now=realNow}
+})
+
+test('Hintergrundentwurf nur für offene Antwortmails, automatische Post bleibt ohne Antwortbedarf',async()=>{
+  storage()
+  const calls:string[]=[]
+  const raw={zusammenfassung:'Bitte antworten',antwort_noetig:true,gespraech:'antworten',frist:null,ordner:null,arten:[],aufgaben:[]}
+  Object.defineProperty(globalThis,'document',{configurable:true,value:{getElementById:()=>null}})
+  Object.defineProperty(globalThis,'window',{configurable:true,value:{dispatchEvent:()=>{},
+    __TAURI__:{core:{invoke:async(cmd:string)=>{
+      calls.push(cmd)
+      if(cmd==='ai_reply')return 'Kurzer Entwurf.'
+      if(cmd==='outlook_sent_style'||cmd==='outlook_thread')return '[]'
+      return raw
+    }}}}})
+  const person={...mail,id:'P',sender:'Anna <anna@labor.de>',subject:'Bitte um Rückmeldung',status:'Offen',received:'2026-11-20T08:00:00',needsReply:false,aiSummary:''}
+  const robot={...mail,id:'N',sender:'Newsletter <no-reply@news.example>',subject:'Wochenbrief',status:'Offen',received:'2026-11-21T08:00:00',needsReply:true,aiSummary:''}
+  bindAiBoard(()=>[person,robot],()=>[])
+  localStorage.setItem('outlook-kanban-ai-settings-v1',JSON.stringify({enabled:true,auto:true,model:'lokal',context:false}))
+  await queueAnalyses()
+  assert.equal(person.needsReply,true)
+  assert.equal(person.conversation,'antworten')
+  assert.equal(person.draftReady,true)
+  assert.equal(robot.needsReply,false)
+  assert.equal(robot.conversation,'automatisch')
+  assert.equal(calls.filter(cmd=>cmd==='ai_reply').length,1)
+  const saved=localStorage.getItem('outlook-kanban-reply-drafts-v1')!
+  assert.ok(saved.includes('Kurzer Entwurf.'))
+  assert.ok(!saved.includes(mail.body))
+  calls.length=0
+  await queueAnalyses()
+  assert.deepEqual(calls.filter(cmd=>cmd==='ai_reply'),[])
 })
 
 test('Zwei Modelle: Hintergrund für Analyse, Stichwahl und Aufgaben, Entwürfe für Texte',()=>{

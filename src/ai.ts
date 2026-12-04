@@ -8,6 +8,7 @@ import { localDay } from './views-logic'
 import { NO_MODEL, countDraft, countFeedback, currentVote, filingFunction, filingSource, vote, type VoteField } from './ai-feedback'
 import { addressForm, formOf, styleKey, styleText, type SentSample, type StyleCard } from './style'
 import prompts from '../python-board/outlook_kanban/ai_prompts.json'
+import { conversationLabel, draftAheadCandidates, settleConversation, type Conversation } from './conversation'
 
 /** Version der gemeinsamen Prompts (ai_prompts.json). Gespeicherte Analysen älterer Versionen erstellt die Hintergrundanalyse neu. */
 export const PROMPT_VERSION=prompts.version
@@ -38,7 +39,7 @@ export async function streamReply(args:Record<string,unknown>,show:(text:string)
   }
 }
 
-export type AiMail = {subject:string; sender:string; body:string; senderEmail?:string; conversationId?:string; received?:string;id?:string;storeId?:string;folder?:string;folderId?:string;folderPath?:string;tags?:string[];attachments?:string[];needsReply?:boolean;deadline?:string;aiSummary?:string;aiTypes?:string[];aiTasks?:Task[]}
+export type AiMail = {subject:string; sender:string; body:string; senderEmail?:string; conversationId?:string; received?:string;id?:string;storeId?:string;folder?:string;folderId?:string;folderPath?:string;tags?:string[];attachments?:string[];needsReply?:boolean;conversation?:Conversation|'';deadline?:string;aiSummary?:string;aiTypes?:string[];aiTasks?:Task[];draftReady?:boolean;status?:string;isSent?:boolean}
 export type EarlierMessage = {direction:'eingegangen'|'gesendet'|string; text:string}
 /**
  * `model`: Modell, von dem der Vorschlag stammt (für die Rückmeldungen B1), fehlt bei Regeln, Bayes und Begriffen.
@@ -47,9 +48,9 @@ export type EarlierMessage = {direction:'eingegangen'|'gesendet'|string; text:st
 export type Suggestion = {folder:string;reason:string;model?:string;passive?:boolean}
 type FolderInfo = {key:string;profile:string}
 /** `modell`: Hintergrundmodell der Analyse, fehlt bei älteren gespeicherten Analysen. */
-type Analysis = {zusammenfassung:string;antwort_noetig:boolean;frist:string|null;ordner:string|null;arten:string[];aufgaben?:Task[];modell?:string}
+type Analysis = {zusammenfassung:string;antwort_noetig:boolean;gespraech?:string;frist:string|null;ordner:string|null;arten:string[];aufgaben?:Task[];modell?:string}
 /** `model`: Modell für Hintergrund (Analyse, Stichwahl, Aufgaben). `draftModel`: Modell für Entwürfe, leer = wie `model`. */
-type Config = {enabled:boolean;auto:boolean;autoLearn:boolean;embeddings:boolean;context:boolean;url:string;embedUrl:string;model:string;draftModel:string;embedModel:string}
+type Config = {enabled:boolean;auto:boolean;autoLearn:boolean;embeddings:boolean;context:boolean;draftAhead:boolean;url:string;embedUrl:string;model:string;draftModel:string;embedModel:string}
 const settingsKey='outlook-kanban-ai-settings-v1'
 const feedbackKey='outlook-kanban-filing-feedback-v1'
 const stop=new Set('und der die das für mit von den dem des ein eine einer auf aus bei ihre ihr ist zur zum the and for your you with from bitte info anfrage rückfrage frage'.split(' '))
@@ -66,7 +67,7 @@ export function setAiLive(live:boolean,mode:'offline'|'demo'|'outlook'=live?'out
   if(mode===mailboxMode&&live===liveSource)return
   mailboxMode=mode;liveSource=live;sourceEpoch++
   if(typeof window!=='undefined')window.clearTimeout?.(learnTimer)
-  training=undefined;processing=false;embedding=false;embedded.clear();embedFailures=0;embedRetryAt=0;retryAt=0;retryDelay=120000;lastTraining='';queueStatus=''
+  training=undefined;processing=false;drafting=false;draftCache=undefined;draftInflight.clear();embedding=false;embedded.clear();embedFailures=0;embedRetryAt=0;retryAt=0;retryDelay=120000;lastTraining='';queueStatus=''
   recent=undefined;legacyCache=undefined;importedCache.clear();runoffs.clear();passiveHints.clear();modelLists.clear()
   refreshAiPanel?.()
   if(typeof document!=='undefined')document.dispatchEvent?.(new Event('mailboard:source-changed'))
@@ -82,7 +83,7 @@ function config(): Config {
   const old=object(getLegacyConfig()), own=stored(settingsKey)
   return {
     enabled:(own.enabled??old.llm_enabled)===true, auto:own.auto===true, autoLearn:own.autoLearn===true, embeddings:(own.embeddings??old.embeddings_enabled)===true,
-    context:own.context!==false,
+    context:own.context!==false, draftAhead:own.draftAhead!==false,
     url:String(own.url||old.llm_url||'http://127.0.0.1:11434'),
     embedUrl:String(own.embedUrl||old.embedding_url||own.url||old.llm_url||'http://127.0.0.1:11434'),
     model:String(own.model??old.llm_model??''), draftModel:typeof own.draftModel==='string'?own.draftModel:'', embedModel:String(own.embedModel||old.embedding_model||'qwen3-embedding:0.6b'),
@@ -632,7 +633,12 @@ async function analyze(m:AiMail, folders:FolderInfo[],cfg:Config) {
   const earlier=cfg.context?await threadOf(m):[]
   const attachments=cfg.context?(m.attachments??[]).filter(name=>name.trim()):[]
   const result=await invoke<Analysis>('ai_analyze',{url:cfg.url, model,mail:{...m,earlier,attachments},folders,types:knownTypes()})
-  return {...result,aufgaben:Array.isArray(result.aufgaben)?result.aufgaben:[],modell:model}
+  return normalizeAnalysis(m,{...result,aufgaben:Array.isArray(result.aufgaben)?result.aufgaben:[],modell:model})
+}
+/** Gesprächsstatus gewinnt gegen ein widersprüchliches `antwort_noetig`. Automatische Post bleibt ohne Antwortbedarf. */
+function normalizeAnalysis(mail:AiMail,result:Analysis):Analysis{
+  const gespraech=settleConversation(mail,result)
+  return {...result,gespraech,antwort_noetig:gespraech==='antworten'}
 }
 /**
  * Ordner für die Kartenanalyse: mit Embeddings nur die Vorauswahl (höchstens drei), damit der Prompt bei vielen Ordnern
@@ -735,7 +741,8 @@ export function analysisOrder<T extends AiMail&{status?:string}>(mails:T[]):T[]{
   return [...mails].sort((a,b)=>done(a)-done(b)||(b.received||'').localeCompare(a.received||''))
 }
 function applyAnalysis(mail:AiMail,result:Analysis){
-  Object.assign(mail,{needsReply:result.antwort_noetig,deadline:result.frist||'',aiSummary:result.zusammenfassung,aiTypes:result.arten,aiTasks:openTasks(result.aufgaben,embeddingId(mail))})
+  const talk=settleConversation(mail,result)
+  Object.assign(mail,{needsReply:talk==='antworten',conversation:talk,draftReady:talk==='antworten'&&!!preparedDraft(mail),deadline:result.frist||'',aiSummary:result.zusammenfassung,aiTypes:result.arten,aiTasks:openTasks(result.aufgaben,embeddingId(mail))})
 }
 function retainAnalysis(mail:AiMail,result:Analysis){
   const key=feedbackId(mail)
@@ -922,7 +929,8 @@ export function renderAnalysis(container:HTMLElement, mail:AiMail, folders:strin
   const votes=document.createElement('div');votes.className='ai-votes'
   const show=(result:Analysis)=>{
     renderVotes(votes,mail,result.modell||configuredModel('analyze',cfg)||NO_MODEL,!!result.frist)
-    feedback.textContent=[result.zusammenfassung, result.antwort_noetig?'Antwort nötig':'Kein Antwortbedarf erkannt',
+    const talk=settleConversation(mail,result)
+    feedback.textContent=[result.zusammenfassung, conversationLabel(talk),
       result.frist?'Fristvorschlag: '+result.frist:'',result.arten.length?'Art-Vorschlag: '+result.arten.join(', '):''].filter(Boolean).join(' · ')
     types.replaceChildren()
     const accepted=knownTypes()
@@ -960,6 +968,14 @@ export function renderAnalysis(container:HTMLElement, mail:AiMail, folders:strin
     const open=document.createElement('button');open.type='button';open.hidden=true;open.textContent='Als Entwurf in Outlook öffnen'
     // B1: Der erzeugte Entwurf und sein Modell. Beim ersten Öffnen in Outlook zählt, wie stark er geändert wurde.
     let generated:{text:string;model:string}|undefined
+    const ready=preparedDraft(mail)
+    if(ready&&settleConversation(mail,cached||{antwort_noetig:!!mail.needsReply,gespraech:mail.conversation})==='antworten'){
+      draft.value=ready.text;draft.hidden=false;open.hidden=false
+      generated={text:ready.text,model:ready.model}
+      generate.textContent='Antwortentwurf neu erstellen'
+      if(!feedback.textContent)feedback.textContent='Antwortentwurf steht bereit. Prüfen und bei Bedarf bearbeiten.'
+      else feedback.textContent+=' Antwortentwurf steht bereit.'
+    }
     generate.onclick=async()=>{
       if(!current(epoch))return
       generate.disabled=true; feedback.textContent='Antwortvorschlag wird erstellt …'
@@ -1017,13 +1033,14 @@ function scheduleLearning(){
 }
 let lastTraining=''
 function reportTraining(s:string){lastTraining=s;const p=document.getElementById('aiTrainingState');if(p)p.textContent=s}
-let readBoard:(()=>AiMail[])|undefined, readFolders:(()=>string[])|undefined, processing=false, queueStatus=''
+let readBoard:(()=>AiMail[])|undefined, readFolders:(()=>string[])|undefined, processing=false, drafting=false, queueStatus=''
 export function bindAiBoard(mails:()=>AiMail[],folders:()=>string[]){readBoard=mails;readFolders=folders}
 function reportQueue(text:string){queueStatus=text;const node=document.getElementById('aiQueueState');if(node)node.textContent=text}
 export async function queueAnalyses(){
   if(!liveSource)return
   const epoch=sourceEpoch
   await analysisQueue()
+  if(current(epoch))await queueDrafts(epoch)
   if(current(epoch)&&!processing)await queueEmbeddings()
 }
 async function analysisQueue(){
@@ -1044,6 +1061,80 @@ async function analysisQueue(){
     if(current(epoch))reportQueue('Hintergrundanalyse abgeschlossen.')
   }catch(error){if(current(epoch))reportQueue('Hintergrundanalyse angehalten. '+String(error))}
   finally{if(current(epoch))processing=false}
+}
+const draftKey='outlook-kanban-reply-drafts-v1'
+type StoredDraft={signature:string;text:string;model:string}
+let draftCache:Map<string,StoredDraft>|undefined
+const draftInflight=new Map<string,Promise<string|undefined>>()
+function draftMap(){
+  if(!draftCache){
+    const entries=object(stored(draftKey).entries)
+    draftCache=new Map(Object.entries(entries).flatMap(([key,value])=>{
+      const row=object(value)
+      return typeof row.signature==='string'&&typeof row.text==='string'&&typeof row.model==='string'?[[key,{signature:row.signature,text:row.text,model:row.model}] as [string,StoredDraft]]:[]
+    }))
+  }
+  return draftCache
+}
+function saveDrafts(){
+  const entries=draftMap()
+  try{localStorage.setItem(draftKey,JSON.stringify({entries:Object.fromEntries(entries)}))}catch{ /* Der Entwurf bleibt für diese Sitzung. */ }
+}
+/** Gespeicherter Entwurf zur Mail und zum Entwurfsmodell, ohne den Mailtext. */
+function preparedDraft(mail:AiMail,cfg=config()):StoredDraft|undefined{
+  const entry=draftMap().get(embeddingId(mail))
+  if(!entry||entry.signature!==signature(mail)||!entry.text.trim())return
+  const wanted=configuredModel('reply',cfg)
+  return !wanted||entry.model===wanted?entry:undefined
+}
+function retainDraft(mail:AiMail,entry:StoredDraft){
+  const key=embeddingId(mail),entries=draftMap()
+  entries.delete(key);entries.set(key,entry)
+  while(entries.size>30)entries.delete(entries.keys().next().value!)
+  saveDrafts()
+  if(mail.conversation==='antworten'||mail.needsReply)mail.draftReady=true
+  window.dispatchEvent(new Event('kanban-analysis'))
+}
+async function writeDraft(mail:AiMail,cfg:Config){
+  const model=await activeModel(cfg,'reply')
+  const guide=await replyGuide(mail,cfg)
+  const earlier=cfg.context?await threadOf(mail):[]
+  const key=mail.folderPath||mail.folder||''
+  const profiles=getLegacyProfiles()
+  const text=await native()<string>('ai_reply',{url:cfg.url,model,mail:{...mail,earlier},profile:profiles[key]||profiles[key.replace(/^\//,'')]||'',style:guide.style,examples:guide.examples})
+  if(typeof text!=='string'||!text.trim())throw new Error('Keine verwertbare Antwort des Modells.')
+  return {text,model}
+}
+/**
+ * Bereitet für die neuesten offenen Mails mit Antwortbedarf einen Entwurf vor. Höchstens drei je Durchlauf,
+ * nur lokal, ohne Outlook zu beschreiben. Ein Quellenwechsel bricht den Durchlauf ab.
+ */
+async function queueDrafts(epoch:number){
+  const cfg=config()
+  if(!cfg.enabled||!cfg.auto||!cfg.draftAhead||drafting||!readBoard||!current(epoch))return
+  const prepared=new Set(readBoard().filter(mail=>preparedDraft(mail,cfg)).map(embeddingId))
+  const pending=draftAheadCandidates(readBoard(),prepared,embeddingId)
+  if(!pending.length)return
+  drafting=true
+  try{
+    for(const [i,mail] of pending.entries()){
+      if(!current(epoch)||!config().draftAhead||!config().auto||!config().enabled)break
+      reportQueue('Antwortentwurf '+(i+1)+' von '+pending.length+' …')
+      const key=embeddingId(mail)
+      let job=draftInflight.get(key)
+      if(!job){
+        job=writeDraft(mail,cfg).then(entry=>{
+        const stored={signature:signature(mail),text:entry.text,model:entry.model}
+        if(current(epoch))retainDraft(mail,stored)
+        return stored.text
+      }).finally(()=>{if(draftInflight.get(key)===job)draftInflight.delete(key)})
+        draftInflight.set(key,job)
+      }
+      await job
+    }
+    if(current(epoch))reportQueue(pending.length===1?'Ein Antwortentwurf steht bereit.':'Antwortentwürfe stehen bereit.')
+  }catch(error){if(current(epoch))reportQueue('Antwortentwürfe angehalten. '+String(error))}
+  finally{if(current(epoch))drafting=false}
 }
 /** Stable across Outlook moves (new EntryID): two content hashes of subject, sender, body and receipt time. */
 export function embeddingId(mail:AiMail){return signature(mail)+'.'+signature(mail,0x5bd1e995)}
@@ -1300,6 +1391,7 @@ function renderLiveAiSettings(container:HTMLElement,getTrainingFolders?:()=>Fold
   const trainingState=document.createElement('p');trainingState.id='aiTrainingState';trainingState.setAttribute('role','status')
   trainingState.textContent=lastTraining;learnSection.append(trainingState)
   const auto=bool('Geladene Outlook-Mails im Hintergrund analysieren',cfg.auto,'Analysiert geladene Mails nacheinander mit dem Sprachmodell. Belastet Rechner und Grafikkarte, solange sie läuft.')
+  const draftAhead=bool('Antwortentwürfe im Hintergrund vorbereiten',cfg.draftAhead,'Für die acht neuesten offenen Mails mit Antwortbedarf, höchstens drei je Durchlauf. Der Text bleibt auf diesem Rechner, bis du ihn in Outlook öffnest.')
   const context=bool('Verlauf und Anhänge mitschicken',cfg.context,'Die Analyse bekommt bis zu drei frühere Nachrichten der Unterhaltung und die Anhangnamen. Beides gilt nur als Daten.')
   const queue=document.createElement('p');queue.id='aiQueueState';queue.setAttribute('role','status');queue.textContent=queueStatus;section.append(queue)
   const embeddings=bool('Ordner mit Embeddings vergleichen',cfg.embeddings,'Vergleicht Mails mit gelernten Ordnerprofilen und bettet geladene Mails im Hintergrund ein. Schnell, braucht das Embedding-Modell.')
@@ -1407,7 +1499,7 @@ function renderLiveAiSettings(container:HTMLElement,getTrainingFolders?:()=>Fold
       const address=new URL(field.value)
       if(address.protocol!=='http:' || !['127.0.0.1','localhost','[::1]'].includes(address.hostname) || address.username || address.password || address.pathname!=='/' || address.search || address.hash) throw Error('Bitte eine lokale HTTP-Adresse ohne Pfad angeben.')
       }
-      localStorage.setItem(settingsKey,JSON.stringify({enabled:on.checked,auto:auto.checked,autoLearn:autoLearn.checked,context:context.checked,url:url.value.trim(),model:model.value.trim(),draftModel:draftModel.value.trim(),embeddings:embeddings.checked,embedModel:embedModel.value.trim(),embedUrl:embedUrl.value.trim()}))
+      localStorage.setItem(settingsKey,JSON.stringify({enabled:on.checked,auto:auto.checked,autoLearn:autoLearn.checked,context:context.checked,draftAhead:draftAhead.checked,url:url.value.trim(),model:model.value.trim(),draftModel:draftModel.value.trim(),embeddings:embeddings.checked,embedModel:embedModel.value.trim(),embedUrl:embedUrl.value.trim()}))
       feedback.textContent='KI-Einstellungen gespeichert.'
       void queueAnalyses()
     }catch(error){feedback.textContent=String(error)}

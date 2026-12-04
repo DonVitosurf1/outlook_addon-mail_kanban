@@ -146,6 +146,17 @@ test('Briefing-Text: ohne Analysen nur Satz 1, nur neue Mails',()=>{
   assert.equal(briefingText(briefing([],{today}),{today}),'Keine neuen Mails in den letzten 24 Stunden.')
 })
 
+test('Briefing: Zur Kenntnis zählt nicht als Antwort nötig',()=>{
+  const rows=[
+    {...mail,id:'R',needsReply:true,conversation:'antworten' as const},
+    {...mail,id:'K',needsReply:false,conversation:'kenntnis' as const},
+    {...mail,id:'M',needsReply:false,conversation:'automatisch' as const},
+  ]
+  const view=briefing(rows,{today})
+  assert.deepEqual(view.reply.map(m=>m.id),['R'])
+  assert.deepEqual(view.fyi.map(m=>m.id),['K'])
+})
+
 test('Briefing-Text: Antwort nötig mit drei bzw. fünf Mails, Kürzung und Frist heute',()=>{
   const row=(i:number,x:object={})=>({...mail,id:String(i),subject:'M'+i,needsReply:true,...x}) as ViewMail
   const three=[row(1,{aiSummary:'Preis klären'}),row(2),row(3)]

@@ -1,5 +1,6 @@
 /** Fachlogik für Morgen-Triage, Fokus, Routinen, Wochenkalender und Vorgänge. Ohne DOM, damit sie in Node testbar bleibt. */
 import {dueReasons, FOCUS_TAG, isSnoozed, localDay, type ViewMail} from './views-logic'
+import {shortcutFor} from './shortcuts'
 
 export {FOCUS_TAG}
 export const CASE_PREFIX = 'Vorgang: '
@@ -31,8 +32,8 @@ const isDay=(value:unknown):value is string=>typeof value==='string' && /^\d{4}-
 // ---------- Morgen-Triage ----------
 export const triageSteps = [
   {title:'Heute dran', hint:'Prüfe Wiedervorlagen, eingegangene Antworten, Nachfassfristen und Fristen. Eine Karte verlässt diesen Schritt, sobald du Status, Wiedervorlage oder Ablage änderst.'},
-  {title:'Offen durchgehen', hint:'Bearbeite offene Mails oder lege sie ab: 2 setzt „In Bearbeitung“, 4 „Erledigt“, Strg+Eingabe übernimmt einen Ablagevorschlag, F setzt den Tagesfokus.'},
-  {title:'Rest parken', hint:'Für jede verbleibende offene Mail entscheiden: W für eine Wiedervorlage, 3 für „Warten“. Was offen bleiben soll, bleibt einfach stehen.'},
+  {title:'Offen durchgehen', get hint(){return 'Bearbeite offene Mails oder lege sie ab: 2 setzt „In Bearbeitung“, 4 „Erledigt“, Strg+Eingabe übernimmt einen Ablagevorschlag, '+shortcutFor('focus')+' setzt den Tagesfokus.'}},
+  {title:'Rest parken', get hint(){return 'Für jede verbleibende offene Mail entscheiden: '+shortcutFor('snooze')+' für eine Wiedervorlage, 3 für „Warten“. Was offen bleiben soll, bleibt einfach stehen.'}},
 ] as const
 
 export function inTriageStep(mail:ViewMail,step:number,today=localDay(),overdueDays=5){
@@ -275,6 +276,7 @@ export function briefing<T extends ViewMail>(mails:readonly T[],options:{today?:
   return {
     ...s,
     reply:s.active.filter(m=>m.needsReply&&m.status!=='Erledigt'),
+    fyi:s.active.filter(m=>m.conversation==='kenntnis'&&m.status!=='Erledigt'),
     fresh:newSince(mails,options.since,options.now),
     focus:mails.filter(m=>isFocusCard(m,today)),
     routines:dueRoutines(options.routines||[],today),

@@ -130,7 +130,7 @@ mod tests {
     #[test]
     fn schema_keeps_the_order_of_the_file() {
         let keys: Vec<_> = schema("analyze")["properties"].as_object().unwrap().keys().cloned().collect();
-        assert_eq!(keys, ["zusammenfassung", "antwort_noetig", "frist", "arten", "aufgaben", "ordner"]);
+        assert_eq!(keys, ["zusammenfassung", "antwort_noetig", "gespraech", "frist", "arten", "aufgaben", "ordner"]);
         let keys: Vec<_> = schema("choose")["properties"].as_object().unwrap().keys().cloned().collect();
         assert_eq!(keys, ["grund", "ordner"]);
     }

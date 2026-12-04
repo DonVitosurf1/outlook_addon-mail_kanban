@@ -37,6 +37,12 @@
   --flag-due-bg: light-dark(#fde4d3, #4a2a14);
   --flag-reply: light-dark(#164f86, #b3d3f7);
   --flag-reply-bg: light-dark(#dceafa, #1d3550);
+  --flag-fyi: light-dark(#3e4a44, #c9d7d0);
+  --flag-fyi-bg: light-dark(#e6eeea, #24302b);
+  --flag-wait: light-dark(#6a5420, #f0d48a);
+  --flag-wait-bg: var(--note-bg);
+  --flag-draft: var(--success);
+  --flag-draft-bg: var(--success-bg);
   --flag-focus: light-dark(#075a54, #8fe6dc);
   --flag-focus-bg: light-dark(#d3f1ec, #14403c);
   --flag-vip: light-dark(#5a2c86, #dcc2f7);
@@ -156,6 +162,8 @@ h1,h2,h3,h4,p { margin: 0; }
 .sidebar section + section { margin-top: 1rem; }
 .sidebar h2 { font-size: .78rem; font-weight: 600; letter-spacing: .02em; color: var(--muted); padding: .25rem .7rem; }
 .sidebar nav { display: grid; gap: .12rem; }
+.folder-row { display: grid; grid-template-columns: minmax(0, 1fr) 2rem; }
+.sidebar nav .folder-pin { justify-content: center; padding-inline: 0; font-size: 1.1rem; }
 .sidebar nav button, .side-action {
   width: 100%; text-align: left; display: flex; align-items: center; gap: .45rem;
   justify-content: space-between; background: transparent; border: 1px solid transparent; border-radius: .8rem;
@@ -233,7 +241,7 @@ h1 { font-size: 1.45rem; font-weight: 650; letter-spacing: -.03em; line-height: 
 #viewControls label { display: grid; gap: .15rem; }
 #viewControls select { width: 100%; }
 #viewControls:empty { display: none; }
-body:not([data-view=board]) :is(#board, #triage, #viewMenu, #selectionCount) { display: none !important; }
+body:not([data-view=board]) :is(#board, #triage, #viewMenu, #selectionCount, #folderHistory) { display: none !important; }
 
 /* Board: vier pastellig getönte Statusspalten mit weißen Karten. */
 .board {
@@ -296,6 +304,9 @@ body:not([data-view=board]) :is(#board, #triage, #viewMenu, #selectionCount) { d
 }
 .flag-due, .setup-compare tr.setup-worse :is(th,td) { color: var(--flag-due); background: var(--flag-due-bg); }
 .flag-reply { color: var(--flag-reply); background: var(--flag-reply-bg); }
+.flag-fyi { color: var(--flag-fyi); background: var(--flag-fyi-bg); }
+.flag-wait { color: var(--flag-wait); background: var(--flag-wait-bg); }
+.flag-draft { color: var(--flag-draft); background: var(--flag-draft-bg); }
 .flag-focus { color: var(--flag-focus); background: var(--flag-focus-bg); }
 .flag-vip { color: var(--flag-vip); background: var(--flag-vip-bg); }
 .flag-case { color: var(--flag-case); background: var(--flag-case-bg); }

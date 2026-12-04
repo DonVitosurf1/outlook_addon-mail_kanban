@@ -96,7 +96,7 @@ export function initTriage(options:Options){
     details.append(make('summary','Briefing'),body)
     const text=make('p',briefingText(b,{since:since?'seit '+stampText(since):undefined}));text.className='triage-briefing-text'
     body.append(text,make('p',[b.due.length+' heute dran',b.late.length+' Nachfassen fällig',b.undated.length+' Warten ohne Frist',
-      b.reply.length+' Antwort nötig',b.focus.length+' im Fokus',b.snoozed+' auf Wiedervorlage'].join(' · ')))
+      b.reply.length+' Antwort nötig',...(b.fyi.length?[b.fyi.length+' zur Kenntnis']:[]),b.focus.length+' im Fokus',b.snoozed+' auf Wiedervorlage'].join(' · ')))
     const column=(title:string)=>{const box=make('div');box.className='triage-column';box.append(make('h3',title));body.append(box);return box}
     const fresh=column(when(since)+' · '+b.fresh.length)
     if(!b.fresh.length)fresh.append(make('p','Keine neuen Mails.'))

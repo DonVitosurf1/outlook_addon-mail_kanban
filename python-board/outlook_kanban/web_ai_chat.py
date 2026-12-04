@@ -150,6 +150,51 @@ def _analysis_task(value, name):
     return _field(row, "text"), _optional_text(row, "frist")
 
 
+_CONVERSATIONS = ("antworten", "warten", "kenntnis", "erledigt", "automatisch")
+_MACHINE_LOCAL = (
+    "noreply", "no-reply", "donotreply", "do-not-reply", "mailer-daemon", "postmaster",
+    "bounce", "bounces", "notification", "notifications", "newsletter",
+)
+_AUTOMATED_SUBJECTS = (
+    "automatische antwort", "automatic reply", "auto-reply", "out of office", "abwesenheits",
+    "einladung:", "invitation:", "angenommen:", "abgelehnt:", "accepted:", "declined:",
+    "tentative:", "vorläufig:", "abgesagt:", "canceled:", "cancelled:", "zugestellt:",
+    "unzustellbar", "undeliverable",
+)
+
+
+def _sender_local(sender):
+    match = re.search(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", sender, re.IGNORECASE)
+    return match.group(0).split("@", 1)[0].lower() if match else ""
+
+
+def _machine_local(local):
+    for piece in re.split(r"[._+]", local):
+        for part in _MACHINE_LOCAL:
+            if piece == part or piece.startswith(part + "-") or piece.endswith("-" + part):
+                return True
+    return False
+
+
+def _automated(mail):
+    """Newsletter, Benachrichtigung, Abwesenheit oder Kalendereinladung, ohne das Modell zu fragen."""
+    if _machine_local(_sender_local(mail["sender"])):
+        return True
+    subject = mail["subject"].strip().lower()
+    if any(subject.startswith(prefix) for prefix in _AUTOMATED_SUBJECTS):
+        return True
+    return any(name.strip().lower().endswith(".ics") for name in mail["attachments"])
+
+
+def _settle(mail, needs_reply, talk):
+    """Macht den Gesprächsstatus verbindlich. Automatische Post ist nie eine nötige Antwort."""
+    if _automated(mail):
+        return False, "automatisch"
+    if talk not in _CONVERSATIONS:
+        talk = "antworten" if needs_reply else ""
+    return talk == "antworten", talk
+
+
 def _analyze(client, model, args):
     mail = _mail(args.get("mail"), "mail")
     folders = [(key, profile) for key, profile in _array(args, "folders", _folder) if _eligible(key)]
@@ -169,6 +214,9 @@ def _analyze(client, model, args):
     try:
         summary = _field(data, "zusammenfassung")
         needs_reply = _field(data, "antwort_noetig", bool)
+        raw_talk = data.get("gespraech")
+        talk = raw_talk.strip() if isinstance(raw_talk, str) else ""
+        needs_reply, talk = _settle(mail, needs_reply, talk)
         due = _optional_text(data, "frist")
         folder = _optional_text(data, "ordner")
         kinds = _array(data, "arten", _string, [])
@@ -179,6 +227,7 @@ def _analyze(client, model, args):
     return {
         "zusammenfassung": summary[:700],
         "antwort_noetig": needs_reply,
+        "gespraech": talk,
         "frist": _deadline(due, received),
         "ordner": folder if any(key == folder for key, _ in folders) else None,
         "arten": [kind for kind in kinds if kind.strip() and len(kind) <= 30][:2],
