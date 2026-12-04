@@ -9,6 +9,7 @@
     "dev": "npm run build && tauri dev",
     "desktop": "npm run build && tauri build --no-bundle",
     "test": "node scripts/test.mjs",
+    "bench": "node scripts/bench.mjs",
     "portable": "npm run helper && npm run desktop && node scripts/package.mjs",
     "python:zip": "npm run build && node scripts/python-package.mjs --zip",
     "helper": "node scripts/helper.mjs",

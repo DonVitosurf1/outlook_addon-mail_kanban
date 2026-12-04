@@ -64,6 +64,7 @@ Ohne KI lassen sich Mails verarbeiten und Ablageziele anhand von Regeln, Steckbr
 - [Änderungen je Version](CHANGELOG.md)
 - [Datenschutz](PRIVACY.md)
 - [Sicherheitslücken melden](SECURITY.md)
+- [Leistungsmessung der Board-Logik](docs/BENCHMARKS.md)
 
 ## Unter Windows selbst bauen
 
