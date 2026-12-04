@@ -4,9 +4,10 @@ import { createServer } from 'node:http'
 import { readFile, copyFile, mkdir } from 'node:fs/promises'
 import { watchFile } from 'node:fs'
 import { extname, join } from 'node:path'
+import { boardOptions } from './board-options.mjs'
 const root = process.cwd()
 await mkdir('dist',{recursive:true})
-const ctx = await context({entryPoints:['src/board.ts'],bundle:true,sourcemap:true,outfile:'dist/board.js',target:'es2022'})
+const ctx = await context({...boardOptions,sourcemap:true})
 await ctx.watch()
 for (const f of ['index.html','board.css']) { await copyFile(f,'dist/'+f); watchFile(f,{interval:500},()=>copyFile(f,'dist/'+f)) }
 const types={'.html':'text/html;charset=utf-8','.js':'text/javascript','.css':'text/css','.map':'application/json'}
