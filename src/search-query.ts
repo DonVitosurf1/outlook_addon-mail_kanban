@@ -32,7 +32,9 @@ function dateBound(kind: 'seit' | 'bis', value: string, context: SearchContext) 
 
 export function matchesSearch(mail: ViewMail, query: string, context: SearchContext) {
   const free: string[] = []
-  for (const token of query.trim().split(/\s+/).filter(Boolean)) {
+  const tokens = query.trim().split(/\s+/).filter(Boolean)
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index]
     if (lower(token) === 'hat:anhang') {
       if (!mail.attachments.length) return false
       continue
@@ -43,7 +45,11 @@ export function matchesSearch(mail: ViewMail, query: string, context: SearchCont
       free.push(token)
       continue
     }
-    const value = token.slice(colon + 1)
+    let value = token.slice(colon + 1)
+    if (key === 'status' && lower(value) === 'in' && lower(tokens[index + 1] || '') === 'bearbeitung') {
+      value = 'In Bearbeitung'
+      index++
+    }
     if (!value) return false
     if (key === 'von' && !includes(mail.sender, value)) return false
     if (key === 'an' && !includes(mail.recipients, value)) return false

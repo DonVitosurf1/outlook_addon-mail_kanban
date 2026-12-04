@@ -36,6 +36,13 @@ test('seit und bis nutzen heute, die Woche, die Triage und feste Tage', () => {
   assert.equal(matchesSearch({...mail, received: '2026-11-16T09:00:00'}, 'seit:woche', {today: '2026-11-22'}), true)
   assert.equal(matchesSearch({...mail, received: '2026-11-15T09:00:00'}, 'seit:woche', {today: '2026-11-22'}), false)
 })
+test('status:In Bearbeitung trifft den Status mit Leerzeichen', () => {
+  const progress = {...mail, status: 'In Bearbeitung'}
+  assert.equal(matchesSearch(progress, 'status:In Bearbeitung', ctx), true)
+  assert.equal(matchesSearch(progress, 'status:in bearbeitung von:braun', ctx), true)
+  assert.equal(matchesSearch(mail, 'status:In Bearbeitung', ctx), false)
+  assert.equal(matchesSearch(progress, 'status:In', ctx), false)
+})
 test('Operatoren bleiben aus, solange die Bedeutungssuche an ist', () => {
   assert.equal(boardFilterUsesOperators(false), true)
   assert.equal(boardFilterUsesOperators(true), false)
