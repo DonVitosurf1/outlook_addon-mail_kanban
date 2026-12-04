@@ -26,13 +26,14 @@ import { renderMailTasks } from './mail-tasks'
 import { renderCaseSteps } from './case-steps'
 import { caseLimits, initCaseSuggest } from './case-suggest'
 import { allCases, initCases, toggleCaseItem } from './cases'
-import { shortcutFor, type ShortcutAction } from './shortcuts'
+import { eventKeys, shortcutFor, type ShortcutAction } from './shortcuts'
 import { caseMails, caseNames, caseProgress, caseTag, CASE_PREFIX, focusTarget, FOCUS_TAG, hasFocus, withTag, type RoutineAction } from './planning-logic'
 import { loadCases, loadRoutines, skipFocus, updateCase, useSamplePlanning } from './planning-store'
 import { CapacitiesSyncError, capacitiesMailRecord, capacitiesNoteMarkdown, capacitiesPageMarkdown, capacitiesPersonAddress, capacitiesPersonName, capacitiesStamp, capacitiesSupplement, capacitiesToken, capacitiesWebLinks, saveAtomicNote, saveCapacitiesMail, saveCapacitiesToken, saveMailAsNote, saveMailLinks, syncCaseToCapacities } from './capacities'
 import { useSampleFeedback } from './ai-feedback'
-import { initTabs } from './tabs'
+import { currentView, initTabs } from './tabs'
 import { initNavToggle } from './nav-toggle'
+import { folderPinScope, readFolderPins, setFolderPinned } from './folder-pins'
 import { initTheme } from './theme'
 import { initSetup, type OffBoardMail, type SetupFolder } from './setup'
 import './setup-outliers'
@@ -87,6 +88,7 @@ const transportLabels={
 }
 type Transport=keyof typeof transportLabels
 type BoardRead={source?:Transport;rows:Mail[]}
+type FolderPage={cards:Mail[];next:string|null}
 let activeTransport:Transport|undefined
 let mailbox:Mailbox='offline'
 const isLive=()=>mailbox==='outlook'
@@ -95,6 +97,10 @@ let busy=false
 let connection:object|undefined
 let launchingTest=false
 let scope=''
+function newFolderHistory(){
+  return {cursor:undefined as string|null|undefined,loading:false,renderOnReturn:false,snapshot:new Map<string,Mail>()}
+}
+let folderHistory=newFolderHistory()
 let selected:Mail|undefined
 let syncColors:ReturnType<typeof colorSettings>
 let correspondence:ReturnType<typeof initCorrespondence>
@@ -126,6 +132,11 @@ async function exclusive(action:()=>Promise<void>) {
   }
 }
 function controls() {
+  const loadOlder=el<HTMLButtonElement>('loadOlder')
+  el('folderHistory').hidden=!isLive()||!scope||scope==='__backlog'
+  loadOlder.disabled=busy||!!connection||folderHistory.loading
+  loadOlder.hidden=folderHistory.cursor===null
+  el('folderHistoryStatus').textContent=folderHistory.loading?'Lädt …':folderHistory.cursor===null?'Alle verfügbaren Mails geladen.':''
   inboxButton.disabled=el<HTMLButtonElement>('connectOutlook').disabled=busy||!!connection
   el<HTMLButtonElement>('outlookTest').disabled=launchingTest
   back.disabled=busy
@@ -194,6 +205,7 @@ function sourceUpdated(rows:Mail[],source:Mailbox,items:Folder[],key:string,tran
   if(source!==mailbox)hideToast()
   if(dialog.open)dialog.close()
   suggestionVersion++
+  folderHistory=newFolderHistory()
   mailbox=source;mails=rows;folders=items;scope=key;selected=undefined
   useSampleSettings(sample)
   useSamplePlanning(sample)
@@ -236,6 +248,49 @@ async function refresh(key=scope) {
   if(!service)return
   const {rows,source}=await readRows(key,folders)
   sourceUpdated(rows,'outlook',folders,key,source)
+}
+async function loadFolderHistory() {
+  const state=folderHistory,folder=scope
+  if(!service||!isLive()||!folder||folder==='__backlog'||busy||state.loading||state.cursor===null)return
+  state.loading=true
+  controls()
+  const current=()=>folderHistory===state&&!busy
+  try{
+    const seen=new Set(mails.map(mail=>mail.id))
+    const extra:Mail[]=[]
+    const visited=new Set<string>()
+    let cursor:string|null|undefined=state.cursor
+    do{
+      const limit=50-extra.length
+      const page:FolderPage=await service.json('outlook_folder_page',{folder,limit,cursor})
+      if(!current())return
+      if(!page||!Array.isArray(page.cards)||page.cards.length>limit||
+        !(page.next===null||typeof page.next==='string'&&page.next.length>0)||
+        page.cards.some(mail=>!mail?.id||mail.folderId!==folder))
+        throw new Error('Outlook lieferte eine ungültige Ordnerseite.')
+      for(const row of page.cards){
+        if(!seen.has(row.id)){seen.add(row.id);extra.push(row)}
+      }
+      if(page.next!==null){
+        if(visited.has(page.next)||page.next===state.cursor)throw new Error('Outlook konnte die nächste Seite nicht bestimmen.')
+        visited.add(page.next)
+      }
+      cursor=page.next
+    }while(cursor!==null&&extra.length<50)
+    hydrate(extra,folders)
+    for(const row of mails)state.snapshot.set(row.id,row)
+    for(const row of extra)state.snapshot.set(row.id,row)
+    state.cursor=cursor
+    mails=[...mails,...extra]
+    if(currentView()==='board')render(true)
+    else state.renderOnReturn=true
+    notify(extra.length+' weitere Mails geladen.')
+  }catch(error){
+    if(current())notify('Ältere Mails konnten nicht geladen werden. '+errorText(error))
+  }finally{
+    state.loading=false
+    if(folderHistory===state)controls()
+  }
 }
 // Unabhängig von busy/connection: Das Testfenster hilft gerade dann, wenn eine Verbindung hängt.
 async function openOutlookTest() {
@@ -456,6 +511,7 @@ async function applyChange(ids:string[],action:Mutation):Promise<ChangeOutcome> 
             if(m.folderId!==value){
               const countAsFiled=countsAsFiling(dest!,getArchiveScope())
               id=await service!.move(batch,m.id,m.folderId,value,countAsFiled)
+              folderHistory.snapshot.delete(m.id)
               mails=mails.filter(x=>x!==m)
               if(countAsFiled){
                 if(learnerFolders().some(f=>f.id===value)){
@@ -472,7 +528,11 @@ async function applyChange(ids:string[],action:Mutation):Promise<ChangeOutcome> 
             await service!.status(batch,m.id,m.folderId,value)
             m.status=value;m.hasStatus=true
             if(archive && isInInbox(m)){
-              try {await service!.move(batch,m.id,m.folderId,archive.id,false);mails=mails.filter(x=>x!==m)}
+              try {
+                await service!.move(batch,m.id,m.folderId,archive.id,false)
+                folderHistory.snapshot.delete(m.id)
+                mails=mails.filter(x=>x!==m)
+              }
               catch(e){throw new Error('Status geändert. Archivieren fehlgeschlagen: '+errorText(e))}
             }
           } else if(field==='tags') {
@@ -602,6 +662,13 @@ function toggleFocus(ids:string[]) {
 const draftOnly='Entwürfe gibt es nur im Outlook-Postfach.'
 const detailDate=new Intl.DateTimeFormat('de-DE',{dateStyle:'medium',timeStyle:'short'})
 function fillDetailBar(mail:Mail) {
+  for(const b of dialog.querySelectorAll<HTMLButtonElement>('button[data-key]')){
+    const keys=shortcutFor(b.dataset.key as ShortcutAction)
+    b.setAttribute('aria-keyshortcuts',keys.replace('Strg','Control').replace('Umschalt','Shift').replace('Leertaste','Space'))
+    let hint=b.querySelector('kbd')
+    if(!hint){hint=tag('kbd','');b.append(' ',hint)}
+    hint.textContent=keys
+  }
   for(const b of dialog.querySelectorAll<HTMLButtonElement>('.reader-replies [data-draft]')) {
     b.disabled=!isLive()
     b.title=[b.getAttribute('aria-label'),b.disabled?draftOnly:''].filter(Boolean).join(' · ')
@@ -616,12 +683,6 @@ function initDetailBar() {
   el('readerPrev').onclick=()=>stepReader(-1)
   el('readerNext').onclick=()=>stepReader(1)
   const bar=el('detailBar')
-  for(const b of dialog.querySelectorAll<HTMLButtonElement>('button[data-key]')) {
-    const keys=shortcutFor(b.dataset.key as ShortcutAction)
-    if(!keys)continue
-    b.setAttribute('aria-keyshortcuts',keys.replace('Umschalt','Shift'))
-    const hint=tag('kbd',keys);b.append(' ',hint)
-  }
   const edit=(field:'snoozeUntil'|'followUp'|'note',from?:HTMLElement)=>{if(selected)views.editDetailField(selected.id,field,from)}
   const act=(name:string,from?:HTMLElement)=>{
     if(!selected)return
@@ -632,21 +693,16 @@ function initDetailBar() {
   for(const b of bar.querySelectorAll<HTMLButtonElement>('button[data-act]'))b.onclick=()=>act(b.dataset.act!,b)
   dialog.addEventListener('keydown',e=>{
     const t=e.target as HTMLElement
-    if(e.ctrlKey||e.altKey||e.metaKey||e.defaultPrevented||!selected||t.closest('input,textarea,select,[contenteditable]'))return
-    const key=e.key.toLowerCase()
-    if(!e.shiftKey&&(key==='arrowleft'||key==='arrowright')){
-      e.preventDefault();stepReader(key==='arrowleft'?-1:1);return
+    if(e.defaultPrevented||e.isComposing||!selected||t.closest('input,textarea,select,[contenteditable]'))return
+    const keys=eventKeys(e)
+    if(keys==='Pfeil links'||keys==='Pfeil rechts'){
+      e.preventDefault();stepReader(keys==='Pfeil links'?-1:1);return
     }
-    if(key==='r'){
-      const b=dialog.querySelector<HTMLButtonElement>('[data-draft='+(e.shiftKey?'reply-all':'reply')+']')
-      if(b&&!b.disabled)b.click()
-    }else{
-      const name=({w:'snoozeUntil',n:'followUp',k:'note',f:'focus'} as Record<string,string>)[key]
-      const b=name&&bar.querySelector<HTMLButtonElement>('[data-act='+name+']')
-      if(!b||b.hidden||e.shiftKey)return
-      el<HTMLDetailsElement>('readerBoard').open=true
-      act(name,b)
-    }
+    const b=Array.from(dialog.querySelectorAll<HTMLButtonElement>('button[data-key]'))
+      .find(button=>shortcutFor(button.dataset.key as ShortcutAction)===keys)
+    if(!b||b.hidden||b.disabled)return
+    if(bar.contains(b))el<HTMLDetailsElement>('readerBoard').open=true
+    b.click()
     e.preventDefault()
   })
 }
@@ -924,8 +980,47 @@ function makeCard(mail:Mail,config:Record<string,unknown>,hint?:string,caseState
   views.bindCard(card,mail.id)
   return card
 }
-function render() {
-  const restorePlace=views.rememberPlace()
+function renderFolderNav(focusPin?:string) {
+  const nav=el('folders')
+  nav.replaceChildren()
+  if(!hasMailbox())return
+  const mailboxKey=folderPinScope(activeTransport==='server-demo'?'server-demo':mailbox,folders)
+  const pins=readFolderPins(mailboxKey)
+  const choices=[{id:'',path:'Alle Mails',name:'Alle Mails'},
+    ...folders.filter(f=>pins.has(f.id)),...folders.filter(f=>!pins.has(f.id))]
+  for(const f of choices) {
+    const btn=tag('button',f.path||f.name)
+    btn.dataset.folderId=f.id
+    btn.title=btn.textContent||f.path
+    if(!isLive() || !scope || scope===f.id)btn.append(tag('b',String(mails.filter(m=>!f.id||(isLive()?m.folderId:m.folder)===f.id).length)))
+    btn.setAttribute('aria-pressed',String(scope===f.id))
+    btn.onclick=()=>{
+      if(isLive())void exclusive(()=>refresh(f.id))
+      else {scope=f.id;views.resetSelection();render();nav.querySelector<HTMLElement>('button[aria-pressed=true]:not(.folder-pin)')?.focus()}
+    }
+    if(!f.id){nav.append(btn);continue}
+    dropZone(btn,ids=>void change(ids,{kind:'move',value:f.id}))
+    const row=tag('div','')
+    row.className='folder-row'
+    const pinned=pins.has(f.id)
+    const pin=tag('button',pinned?'★':'☆')
+    pin.className='folder-pin'
+    pin.title=pinned?'Anheftung lösen für '+btn.title:btn.title+' anheften'
+    pin.setAttribute('aria-label','Ordner anheften')
+    pin.setAttribute('aria-description',btn.title)
+    pin.setAttribute('aria-pressed',String(pinned))
+    pin.onclick=event=>{
+      event.stopPropagation()
+      if(!setFolderPinned(mailboxKey,f.id,!pinned))notify('Die angehefteten Ordner gelten nur für diese Sitzung.')
+      renderFolderNav(f.id)
+    }
+    row.append(btn,pin)
+    nav.append(row)
+    if(focusPin===f.id)pin.focus()
+  }
+}
+function render(keepReadingCard=false) {
+  const restorePlace=views.rememberPlace(keepReadingCard)
   const archiveButton=el<HTMLButtonElement>('archiveDone')
   if(archiveButton){
     const candidates=archiveCandidates()
@@ -933,21 +1028,7 @@ function render() {
     archiveButton.textContent=candidates.length+' Erledigte ins Archiv'
     archiveButton.onclick=()=>{const f=archiveFolder();if(f)void change(candidates.map(m=>m.id),{kind:'move',value:f.id})}
   }
-  const nav=el('folders')
-  nav.replaceChildren()
-  const choices=hasMailbox()?[{id:'',path:'Alle Mails',name:'Alle Mails'},...folders]:[]
-  for(const f of choices) {
-    const btn=tag('button',f.path||('name' in f?String(f.name):''))
-    btn.title=btn.textContent||f.path
-    if(!isLive() || !scope || scope===f.id)btn.append(tag('b',String(mails.filter(m=>!f.id||(isLive()?m.folderId:m.folder)===f.id).length)))
-    btn.setAttribute('aria-pressed',String(scope===f.id))
-    btn.onclick=()=>{
-      if(isLive())void exclusive(()=>refresh(f.id))
-      else {scope=f.id;views.resetSelection();render();nav.querySelector<HTMLElement>('[aria-pressed=true]')?.focus()}
-    }
-    if(f.id)dropZone(btn,ids=>void change(ids,{kind:'move',value:f.id}))
-    nav.append(btn)
-  }
+  renderFolderNav()
   setup?.refresh()
   cockpit?.refresh()
   triage?.refresh()
@@ -1021,7 +1102,11 @@ async function reloadFolders() {
 async function start() {
   demoMails=structuredClone(demo).map((m,i)=>({...m,...demoExtras(m.id),received:new Date(Date.now()-(m.status==='Warten'?Math.min(demoAgesHours[i%demoAgesHours.length],48):demoAgesHours[i%demoAgesHours.length])*3600000).toISOString()}));loadDemo()
   views=new BoardViews({render,open:pick,scopeIdentity:()=>mailbox+':'+scope,inboxId:()=>folders.find(f=>f.isInbox)?.id||'Posteingang',changeStatus:(ids,value)=>setStatus(ids,value),
-    moveToFolder:(ids,index)=>{const f=folders[index];return f?change(ids,{kind:'move',value:f.id}):Promise.resolve()},
+    moveToFolder:(ids,index)=>{
+      const buttons=el('folders').querySelectorAll<HTMLButtonElement>('[data-folder-id]:not([data-folder-id=""])')
+      const target=buttons[index]?.dataset.folderId
+      return target?change(ids,{kind:'move',value:target}):Promise.resolve()
+    },
     dropInFolder:async(ids,folder,status)=>{
       const outcome=await applyChange(ids,{kind:'move',value:folder,status})
       if(status==='Warten'&&outcome==='recorded')await offerFollowUp(ids)
@@ -1041,6 +1126,12 @@ async function start() {
   document.addEventListener('mailboard:planning',()=>render())
   const toggleItem=toggleCaseItem
   initTabs()
+  document.addEventListener('mailboard:view',()=>{
+    if(currentView()==='board'&&folderHistory.renderOnReturn){
+      folderHistory.renderOnReturn=false
+      render(true)
+    }
+  })
   initNavToggle()
   initTheme()
   setup=initSetup({mailbox:()=>mailbox,folders:()=>isLive()?folders as SetupFolder[]:[],learnerFolders,inbox:()=>isLive()?mails.filter(m=>m.id&&m.folderId&&isInInbox(m)) as OffBoardMail[]:[],service:()=>isLive()?service:undefined,
@@ -1252,11 +1343,12 @@ async function start() {
       button.onclick=()=>{if(selected)void draft(selected,button.dataset.draft!,el<HTMLSelectElement>('draftSnippet').value)}
     window.addEventListener('mailboard:foldersChanged',()=>void reloadFolders())
   }
+  el('loadOlder').onclick=()=>void loadFolderHistory()
   let nextPoll=0,polling=false,dragging=false
   document.addEventListener('dragstart',()=>{dragging=true})
   for(const event of ['dragend','drop'])document.addEventListener(event,()=>{dragging=false},true)
   window.setInterval(async()=>{
-    const unavailable=()=>!isLive() || busy || dragging || document.hidden || !!document.querySelector('dialog[open]')
+    const unavailable=()=>!isLive() || busy || folderHistory.loading || dragging || document.hidden || !!document.querySelector('dialog[open]')
     if(polling || unavailable() || Date.now()<nextPoll)return
     const seconds=Number(getLegacyConfig().poll_seconds??30)
     if(seconds<=0)return
@@ -1275,7 +1367,14 @@ async function start() {
         }
         showSource('outlook',source)
       }
-      hydrate(rows,items);mails=rows
+      hydrate(rows,items)
+      // Das normale Lesefenster wandert mit neuen Mails weiter. Die geöffnete
+      // Historie bleibt bis zum nächsten expliziten Ordnerabruf sichtbar.
+      if(folderHistory.cursor!==undefined){
+        for(const row of rows)folderHistory.snapshot.set(row.id,row)
+        const fresh=new Set(rows.map(row=>row.id))
+        mails=[...rows,...Array.from(folderHistory.snapshot.values()).filter(row=>!fresh.has(row.id))]
+      }else mails=rows
       render();void queueAnalyses();void correspondence.refresh()
     }catch(error){
       if(stillCurrent()){

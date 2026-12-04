@@ -33,6 +33,7 @@ Nur die Befehle für die Hauptansicht, damit das Board mit echten Daten erschein
 - `--inbox` – Karten des Posteingangs
 - `--board <ordner-json> …` – Posteingang plus gewählte Ordner
 - `--folder <id> …` – ein einzelner Ordner
+- `--folder-page <id> <1–50> [Fortsetzungspunkt]` – weitere Mails des Ordners, neueste zuerst
 - `--ping` – Bereitschaftsprüfung
 - `--source` – gewählte Quelle (`outlook` oder `demo`), die der Client beim Start prüft
 

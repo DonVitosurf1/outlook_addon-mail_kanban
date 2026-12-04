@@ -14,15 +14,20 @@ Protokoll (eine JSON-Zeile je Nachricht, UTF-8):
 damit die Rust-Seite ihn unverändert durchreichen kann. stdout gehört allein den
 Antworten; alles andere (Bereitschaft, Protokoll) geht auf stderr.
 
-Portiert sind Ordner, Karten, Volltext und neue Outlook-Entwürfe. Alle anderen
+Portiert sind `--folders`, `--inbox`, `--board`, `--folder` und `--folder-page`
+sowie im Live-Modus `--body` und `--compose`. Alle anderen
 Befehle liefern bewusst einen klaren Fehler, damit die App nichts still Falsches tut.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sys
 from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python-board"))
 
 STATES = ["Offen", "In Bearbeitung", "Warten", "Erledigt"]
 STATUS_PREFIX = "Status: "
@@ -56,6 +61,16 @@ class DemoBackend:
 
     def folders(self):
         return self._folders
+
+    def page(self, folder_id, limit, cursor):
+        from outlook_kanban.web_mail_actions import _page_arguments, folder_history
+
+        if not any(row["id"] == folder_id for row in self._folders):
+            raise ValueError("Unbekannter Beispielordner.")
+        after = _page_arguments(limit, cursor, pattern=re.compile(r"([0-9]{1,19})\|(DEMO-[0-9]+)"))
+        rows = ((datetime.fromisoformat(card["received"]).replace(tzinfo=None), card["id"], card)
+                for card in self.cards([folder_id]))
+        return folder_history(sorted(rows, key=lambda row: row[0], reverse=True), limit, after, lambda card: card)
 
     def inbox_ids(self):
         return [f["id"] for f in self._folders if f.get("isInbox")]
@@ -237,6 +252,20 @@ class OutlookBackend:
             mail = items.GetNext()
         return out
 
+    def page(self, folder_id, limit, cursor):
+        from outlook_kanban.web_mail_actions import _page_arguments, folder_history, folder_history_rows
+
+        after = _page_arguments(limit, cursor)
+        self._connect()
+        folder = self._folder(folder_id)
+        if not (_same(folder.StoreID, self._store) and _same(folder.EntryID, folder_id) and folder.DefaultItemType == 0):
+            raise ValueError("Ungültiger Outlook-Ordner.")
+        name, sent = folder.Name, _same(folder_id, self._sent_id)
+        def read_card(mail):
+            if mail.Class == 43:
+                return self._card(mail, folder_id, name, sent)
+        return folder_history(folder_history_rows(folder, after), limit, after, read_card)
+
     def _card(self, mail, folder_id, folder_name, is_sent_folder):
         cats = _categories(getattr(mail, "Categories", "") or "")
         status = _status_of(cats)
@@ -362,13 +391,20 @@ def handle(backend, args):
     if command == "--folders":
         return json.dumps(backend.folders(), ensure_ascii=False)
 
+    if command == "--folder-page":
+        if len(args) not in (3, 4) or (limit := _int(args[2], 1, 50, None)) is None:
+            raise ValueError("Ungültige Ordnerseite.")
+        page = backend.page(args[1], limit, args[3] if len(args) == 4 else None)
+        return json.dumps(page, ensure_ascii=False)
+
     if command in ("--inbox", "--board", "--folder"):
         folder_ids = _board_folders(backend, command, args)
         return json.dumps(backend.cards(folder_ids), ensure_ascii=False)
 
     raise NotImplementedError(
         f"Befehl im Server-Modus noch nicht portiert: {command}. "
-        f"Verfügbar sind Ordner und Karten sowie im Live-Modus Volltext und neue Entwürfe."
+        "Verfügbar sind --folders, --inbox, --board, --folder und --folder-page "
+        "sowie im Live-Modus --body und --compose."
     )
 
 

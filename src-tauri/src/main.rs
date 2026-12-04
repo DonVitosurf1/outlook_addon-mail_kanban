@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use mailboard_args::{compose_args, draft_args, folder_counts_args, validate_id};
+use mailboard_args::{compose_args, draft_args, folder_counts_args, folder_page_args, validate_id, validate_read_id};
 #[cfg(windows)]
 use mailboard_args::{full_helper, legacy_test};
 
@@ -99,7 +99,7 @@ async fn outlook_folder(
     limit: u32,
     with_source: Option<bool>,
 ) -> Result<String, String> {
-    validate_id(&folder)?;
+    validate_read_id(&folder, outlook_source::demo_mode())?;
     run_helper_with_source(vec![
         "--folder".into(),
         folder,
@@ -108,6 +108,12 @@ async fn outlook_folder(
         limit.to_string(),
     ], with_source.unwrap_or(false))
     .await
+}
+
+#[tauri::command]
+async fn outlook_folder_page(folder: String, limit: u32, cursor: Option<String>, with_source: Option<bool>) -> Result<String, String> {
+    let args = folder_page_args(&folder, limit, cursor.as_deref(), outlook_source::demo_mode())?;
+    run_helper_with_source(args, with_source.unwrap_or(false)).await
 }
 
 #[tauri::command]
@@ -374,6 +380,7 @@ fn main() {
             outlook_folders,
             outlook_folder_counts,
             outlook_folder,
+            outlook_folder_page,
             outlook_move,
             outlook_undo,
             outlook_status,

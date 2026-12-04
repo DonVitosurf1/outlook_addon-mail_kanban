@@ -35,6 +35,34 @@ pub fn validate_id(id: &str) -> Result<(), String> {
     Ok(())
 }
 
+pub fn validate_read_id(id: &str, demo: bool) -> Result<(), String> {
+    if demo && !id.is_empty() && id.len() <= 8192
+        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    {
+        return Ok(());
+    }
+    validate_id(id)
+}
+
+pub fn folder_page_args(folder: &str, limit: u32, cursor: Option<&str>, demo: bool) -> Result<Vec<String>, String> {
+    validate_read_id(folder, demo)?;
+    if !(1..=50).contains(&limit) {
+        return Err("Ungültige Seitengröße für den Ordner.".into());
+    }
+    let mut args = vec!["--folder-page".into(), folder.into(), limit.to_string()];
+    if let Some(cursor) = cursor {
+        let valid = cursor.split_once('|').is_some_and(|(ticks, id)| {
+            !ticks.is_empty() && ticks.len() <= 19 && ticks.bytes().all(|b| b.is_ascii_digit())
+                && validate_read_id(id, demo).is_ok()
+        });
+        if !valid {
+            return Err("Ungültiger Fortsetzungspunkt.".into());
+        }
+        args.push(cursor.into());
+    }
+    Ok(args)
+}
+
 /// Anzahl der Elemente je Ordner (`[{id, count}]`). Ohne `folders` alle Ordner, sonst nur die genannten.
 pub fn folder_counts_args(folders: Option<Vec<String>>) -> Result<Vec<String>, String> {
     let mut args = vec!["--folder-counts".into()];
@@ -147,6 +175,16 @@ mod tests {
         fs::write(dir.join("Outlook-Test.exe"), b"x").unwrap();
         assert_eq!(legacy_test(&exe).unwrap(), dir.join("Outlook-Test.exe"));
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn folder_history_arguments() {
+        assert_eq!(super::folder_page_args("ABC", 50, None, false).unwrap(), ["--folder-page", "ABC", "50"]);
+        assert_eq!(super::folder_page_args("F-PROJ", 1, Some("42|DEMO-3"), true).unwrap(),
+                   ["--folder-page", "F-PROJ", "1", "42|DEMO-3"]);
+        assert!(super::folder_page_args("F-PROJ", 1, None, false).is_err());
+        assert!(super::folder_page_args("ABC", 1, Some("oops"), false).is_err());
+        assert!(super::folder_page_args("ABC", 51, None, false).is_err());
     }
 
     #[test]

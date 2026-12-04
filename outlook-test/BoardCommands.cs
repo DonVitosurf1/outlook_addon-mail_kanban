@@ -45,6 +45,10 @@ internal sealed class BoardCommands
             }
             foreach(string id in keys) board.AddRange(BoardRows(Folder(id),days,done,limit));
             return board;
+        case "--folder-page":
+            if(args.Length==3 || args.Length==4)
+                return FolderPage(Folder(args[1]),Range(args[2],1,50),args.Length==4?args[3]:null);
+            break;
         case "--backlog":
             // Älteste zuerst, ohne Erledigte: die ältesten 300 (Posteingang aufräumen).
             if(args.Length==1) return FolderCards(inbox,true,0,0,300);
@@ -801,6 +805,88 @@ internal sealed class BoardCommands
     // Fortsetzungspunkt einer Rückstandsseite: Empfangszeit (Ticks) und EntryID der zuletzt geprüften Mail.
     private static string BacklogCursor(DateTime when,string id) { return when.Ticks.ToString(CultureInfo.InvariantCulture)+"|"+id; }
 
+    private static DateTime? ReadCursor(string cursor,out string afterId)
+    {
+        afterId=null;
+        if(cursor==null) return null;
+        int bar=cursor.IndexOf('|');
+        long ticks;
+        if(bar<1 || bar==cursor.Length-1 || !long.TryParse(cursor.Substring(0,bar),NumberStyles.None,CultureInfo.InvariantCulture,out ticks)
+            || ticks>DateTime.MaxValue.Ticks)
+            throw new ArgumentException("Ungültiger Fortsetzungspunkt.");
+        afterId=cursor.Substring(bar+1);
+        return new DateTime(ticks);
+    }
+
+    private static object HistoryItems(dynamic folder,DateTime? after)
+    {
+        dynamic items=folder.Items;
+        if(after.HasValue && after.Value<DateTime.MaxValue.AddMinutes(-1)) {
+            try {
+                string end=after.Value.AddMinutes(1).ToString("g",CultureInfo.CurrentCulture).Replace("'","''");
+                dynamic restricted=items.Restrict("[ReceivedTime] <= '"+end+"'");
+                restricted.Sort("[ReceivedTime]",true);
+                dynamic first=restricted.GetFirst();
+                if(first!=null && (DateTime)first.ReceivedTime>=after.Value) return restricted;
+            } catch(Exception ex) {
+                if(!IsItemReadError(ex) && ex.HResult!=unchecked((int)0x80070057)) throw;
+            }
+        }
+        items.Sort("[ReceivedTime]",true);
+        return items;
+    }
+
+    private static IEnumerable<Tuple<DateTime,string,object>> HistoryOrder(object collection,DateTime? after,string afterId)
+    {
+        dynamic items=collection;
+        var group=new SortedDictionary<string,object>(StringComparer.Ordinal);
+        DateTime groupTime=DateTime.MinValue;
+        foreach(dynamic mail in Walk(collection,(int)items.Count)) {
+            DateTime when;
+            string id;
+            try {
+                if((int)mail.Class!=43) continue;
+                when=(DateTime)mail.ReceivedTime;
+                id=(string)mail.EntryID;
+            } catch(Exception ex) {
+                if(!IsItemReadError(ex)) throw;
+                continue;
+            }
+            if(string.IsNullOrEmpty(id) || (after.HasValue &&
+                (when>after.Value || (when==after.Value && string.CompareOrdinal(id,afterId)<=0)))) continue;
+            if(when!=groupTime) {
+                foreach(var row in group) yield return Tuple.Create(groupTime,row.Key,row.Value);
+                group.Clear();
+                groupTime=when;
+            }
+            group[id]=(object)mail;
+        }
+        foreach(var row in group) yield return Tuple.Create(groupTime,row.Key,row.Value);
+    }
+
+    private object FolderPage(object folder,int limit,string cursor)
+    {
+        string afterId;
+        DateTime? after=ReadCursor(cursor,out afterId);
+        var cards=new List<object>();
+        string last=null;
+        foreach(var row in HistoryOrder(HistoryItems(folder,after),after,afterId)) {
+            dynamic mail=row.Item3;
+            object card;
+            try {
+                string[] all=Categories((string)mail.Categories);
+                card=Card(mail,folder,all,StatusOf(all));
+            } catch(Exception ex) {
+                if(!IsItemReadError(ex)) throw;
+                continue;
+            }
+            if(cards.Count==limit) return new {cards,next=last};
+            cards.Add(card);
+            last=BacklogCursor(row.Item1,row.Item2);
+        }
+        return new {cards,next=(string)null};
+    }
+
     // Eine Seite des Rückstands, älteste zuerst: höchstens `limit` Karten ohne Erledigte, nach dem Fortsetzungspunkt `cursor`.
     // Die Reihenfolge ist fest: Empfangszeit, bei gleicher Zeit EntryID (ordinal). Outlook sortiert gleich alte Mails nicht verlässlich,
     // deshalb sortiert die Seite jede Gruppe gleich alter Mails selbst. Erledigt ist alles vor dem Fortsetzungspunkt (t, id): früher als t
@@ -812,17 +898,8 @@ internal sealed class BoardCommands
     // Seite heißt also nicht, dass nichts mehr kommt.
     private object BacklogPage(int limit,string cursor)
     {
-        DateTime? after=null;
-        string afterId=null;
-        if(cursor!=null) {
-            int bar=cursor.IndexOf('|');
-            long ticks;
-            if(bar<1 || bar==cursor.Length-1 || !long.TryParse(cursor.Substring(0,bar),NumberStyles.None,CultureInfo.InvariantCulture,out ticks) ||
-                ticks>DateTime.MaxValue.Ticks)
-                throw new ArgumentException("Ungültiger Fortsetzungspunkt.");
-            after=new DateTime(ticks);
-            afterId=cursor.Substring(bar+1);
-        }
+        string afterId;
+        DateTime? after=ReadCursor(cursor,out afterId);
         if(after.HasValue) {
             dynamic restricted=null;
             try { restricted=((dynamic)inbox.Items).Restrict("[ReceivedTime] >= '"+after.Value.AddMinutes(-1).ToString("g",CultureInfo.CurrentCulture)+"'"); }

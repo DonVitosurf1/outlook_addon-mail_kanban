@@ -6,7 +6,7 @@ import {qualityReport} from './ai-feedback'
 import { getLegacyConfig } from './data-settings'
 import { initCleanup, type CleanupOptions } from './cleanup'
 import { dueRoutines, isFocusCard, snapshot, type Routine } from './planning-logic'
-import { shortcuts, shortcutGroups } from './shortcuts'
+import { eventKeys, isEditable, shortcutBindings, shortcutFor, shortcuts, shortcutGroups } from './shortcuts'
 import { dueReasons, localDay, type ViewMail } from './views-logic'
 import {element, button} from './dom'
 export { snapshot }
@@ -30,14 +30,14 @@ type Options = CleanupOptions & {
 export type Page = 'start' | 'week' | 'today' | 'hygiene' | 'help' | 'learning' | 'quality' | 'shortcuts'
 
 const states = ['Offen', 'In Bearbeitung', 'Warten', 'Erledigt']
-const help = [
+const help = () => [
   ['Wo finde ich meine echten Mails?', 'Unter Windows lädt das Board beim Start automatisch dein klassisches Outlook-Profil. Bei einem Verbindungsfehler kannst du Outlook öffnen und es erneut versuchen. Fehlt Mail-Board-Outlook.exe, legst du Outlook-Test.exe aus dem Ordner vom 20. November daneben und wählst „Outlook-Verbindung testen“. Das Fenster zeigt den Posteingang. Über Werkzeuge → Beispielpostfach öffnen kannst du mit Beispieldaten arbeiten.'],
   ['Welche Tastenkürzel gibt es?', 'Die Taste ? zeigt alle Tastenkürzel, gruppiert nach Karte, Board, Ansichten, Triage und Dialogen. Du erreichst die Übersicht auch über den Knopf „Tastenkürzel anzeigen“ in dieser Hilfe.'],
   ['Wie finde ich eine Mail?', 'Strg+F setzt den Fokus in die Suche. Mit dem Ordnerfilter schränkst du die Anzeige ein. Öffne die gewünschte Karte für die Maildetails. Mit „≈ Bedeutung“ im Suchfeld suchst du nach dem Sinn statt nach Wörtern (nur mit Outlook und lokalen Embeddings). Escape schaltet zurück. In den Maildetails zeigt „Ähnliche Mails“ die fünf passendsten anderen Mails.'],
   ['Was zeigt „Heute dran“?', 'Hier stehen fällige Wiedervorlagen, wartende Mails mit Antwort, heutige oder überfällige Nachfassfristen und fällige KI-Fristen. Eine Mail kann aus mehreren Gründen fällig sein.'],
   ['Wie funktioniert die Morgen-Triage?', 'Strg+T oder Start → „Morgen-Triage starten“ blendet über dem Board ein Banner mit Briefing ein. Das Board zeigt nacheinander „Heute dran“, „Offen durchgehen“ und „Rest parken“. Du arbeitest mit den gewohnten Kartenaktionen. Eine Karte verlässt den Schritt, sobald sich ihr Status, ihre Wiedervorlage oder ihr Ordner ändert. Beenden oder Abbrechen stellt deine vorherige Ansicht wieder her. In „Heute dran“ schlägt das Board bis zu drei Mails für den Tagesfokus vor: Frist heute, Aufgabe mit Frist, VIP-Absender und überfälliges Warten. „In den Fokus“ übernimmt den Vorschlag, „Nicht vorschlagen“ blendet ihn für heute aus.'],
   ['Was zeigt das Briefing?', 'Zahlen zu fälligen, wartenden und zu beantwortenden Mails, die seit der letzten beendeten Triage eingegangenen Mails sowie fällige Routinen und Checklistenpunkte. Beim ersten Mal gelten die letzten 24 Stunden als neu.'],
-  ['Was bewirkt die Taste F?', 'F nimmt die markierten Karten in den Fokus oder wieder heraus. Dafür setzt das Board die Outlook-Kategorie „Fokus“. Sie bleibt beim Verschieben erhalten und ist mit Strg+Z rücknehmbar. Die Seitenleiste zeigt unter „Ansichten“ in der Ansicht „Fokus“ alle nicht erledigten Fokuskarten.'],
+  ['Wie nehme ich Karten in den Fokus?', shortcutFor('focus')+' nimmt die markierten Karten in den Fokus oder wieder heraus. Dafür setzt das Board die Outlook-Kategorie „Fokus“. Sie bleibt beim Verschieben erhalten und ist mit Strg+Z rücknehmbar. Die Seitenleiste zeigt unter „Ansichten“ in der Ansicht „Fokus“ alle nicht erledigten Fokuskarten.'],
   ['Welche Datumsarten gibt es?', 'Wiedervorlage: '+dateTerms.wiedervorlage+' Nachfassen: '+dateTerms.nachfassen+' Frist: '+dateTerms.frist+' KI-Frist: '+dateTerms.kiFrist+' Beim Setzen auf „Warten“ schlägt das Board den Nachfasstermin vor: die Frist in der Mail, sonst die übliche Antwortzeit dieser Person aus den geladenen Mails, sonst die Tage aus den Einstellungen. „Nicht jetzt“ lässt die Mail ohne Termin.'],
   ['Wie funktionieren Routinen?', 'Im Tab „Routinen“ legst du wiederkehrende Aufgaben an: täglich, werktags, wöchentlich oder monatlich. Eine Routine kann eine Ansicht wie die Warten-Hygiene öffnen. Eine verpasste Routine bleibt fällig, bis du sie abhakst.'],
   ['Was zeigt der Wochenkalender?', 'Der Tab „Kalender“ zeigt Nachfasstermine, Wiedervorlagen, KI-Fristen, Routinen und Checklistenpunkte einer Woche, Überfälliges gesammelt vorn. Ziehst du eine Mail auf einen Tag, erhält eine wartende Mail dort ihren Nachfasstermin und jede andere eine Wiedervorlage.'],
@@ -144,7 +144,7 @@ export function initCockpit(options: Options) {
     const filter = () => {
       found.replaceChildren()
       const query = input.value.trim().toLocaleLowerCase('de')
-      for (const [heading,text] of help) {
+      for (const [heading,text] of help()) {
         if (!(heading+' '+text).toLocaleLowerCase('de').includes(query)) continue
         const topic = element('details')
         topic.open = !!query
@@ -171,11 +171,44 @@ export function initCockpit(options: Options) {
       const tbody = element('tbody')
       for (const entry of shortcuts.filter(item => item.group === group)) {
         const row = element('tr'), keys = element('td')
-        entry.keys.split('+').forEach((part,i) => {
-          if (i) keys.append('+')
-          keys.append(element('kbd',part))
-        })
-        row.append(keys,element('td',entry.action))
+        const description=element('td',entry.action)
+        const id=entry.id
+        const paintKeys=()=>{
+          keys.replaceChildren()
+          const value=isEditable(id)?shortcutFor(id):entry.keys
+          value.split('+').forEach((part,i)=>{
+            if(i)keys.append('+')
+            keys.append(element('kbd',part))
+          })
+        }
+        paintKeys()
+        if(isEditable(id)){
+          const message=element('span')
+          message.setAttribute('role','status')
+          let recording=false
+          const edit=button('Ändern',()=>{
+            recording=true
+            message.textContent=' Neue Tastenkombination drücken. Escape bricht ab.'
+          })
+          const finish=()=>{recording=false;message.textContent=''}
+          const assign=(value?:string)=>{
+            const error=shortcutBindings.assign(id,value)
+            if(error){message.textContent=' '+error;return}
+            finish();paintKeys();reset.disabled=shortcutFor(id)===entry.keys
+            edit.focus()
+          }
+          const reset=button('Zurücksetzen',()=>assign())
+          reset.disabled=shortcutFor(id)===entry.keys
+          edit.onblur=finish
+          edit.onkeydown=e=>{
+            if(!recording||e.key==='Tab')return
+            e.preventDefault();e.stopPropagation()
+            if(e.key==='Escape'){finish();return}
+            if(!['Control','Meta','Alt','AltGraph','Shift'].includes(e.key))assign(eventKeys(e))
+          }
+          description.append(actions(edit,reset),message)
+        }
+        row.append(keys,description)
         tbody.append(row)
       }
       table.append(thead,tbody)
@@ -290,8 +323,8 @@ export function initCockpit(options: Options) {
       const tips = [
         ['Strg+R führt durch den Rückstand im Posteingang.', 'Rückstände'],
         ['Strg+T startet die Morgen-Triage direkt auf dem Board.', 'Morgen-Triage'],
-        ['F nimmt markierte Karten in deinen Fokus.', 'Taste F'],
-        ['Mit W parkst du eine Karte bis zu deinem gewählten Datum.', 'Termin'],
+        [shortcutFor('focus')+' nimmt markierte Karten in deinen Fokus.', 'in den Fokus'],
+        ['Mit '+shortcutFor('snooze')+' parkst du eine Karte bis zu deinem gewählten Datum.', 'Termin'],
         ['Strg+K findet Boardbefehle per Tastatur.', 'Befehlspalette'],
         ['Fällige Nachfassfristen und Antworten findest du unter „Heute dran“.', 'Heute dran'],
       ]

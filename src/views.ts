@@ -1,7 +1,7 @@
 import {ArrivalMarks,collapseThreads, groupCards, localDay, matchesFocus, matchesSplit, orderByRelevance, orderCards} from './views-logic'
 import {BoardLayout} from './views-layout'
 import {cardRow} from './card-content'
-import {shortcutFor} from './shortcuts'
+import {eventKeys,shortcutBindings,shortcutFor} from './shortcuts'
 import type {ShortcutAction} from './shortcuts'
 import {showView} from './tabs'
 import {dateTerms} from './date-terms'
@@ -135,20 +135,23 @@ export class BoardViews {
       const ids=[...this.selected],first=this.byId.get(ids[0])
       if(!first)return
       for(const state of statuses)entries.push({label:'Status für Auswahl: '+state,run:()=>void this.perform(()=>this.api.changeStatus(ids,state))})
-      if(this.api.toggleFocus)entries.push({label:'Fokus für Auswahl umschalten (F)',run:()=>void this.perform(()=>this.api.toggleFocus!(ids))})
+      if(this.api.toggleFocus)entries.push({label:'Fokus für Auswahl umschalten ('+shortcutFor('focus')+')',run:()=>void this.perform(()=>this.api.toggleFocus!(ids))})
       if(this.api.assignCase)entries.push({label:'Auswahl einem Vorgang zuordnen',run:()=>this.api.assignCase!(ids)})
       if(ids.length!==1)return
+      entries.push({label:'Vorschau ('+shortcutFor('preview')+')',run:()=>this.togglePreview(first.id)})
       if(this.api.acceptSuggestion)entries.push({label:'Ablagevorschlag prüfen',run:()=>void this.perform(()=>this.api.acceptSuggestion!(first.id))})
       if(this.api.reply)entries.push({label:'Antwortentwurf öffnen',run:()=>void this.perform(()=>this.api.reply!(first.id,false))})
       if(first.replyEvidence)entries.push({label:'Warten abschließen',run:()=>document.dispatchEvent(new CustomEvent('kanban-resolve-reply',{detail:first.id}))})
       if(first.replyEvidence)entries.push({label:'Eingegangene Antwort öffnen',run:()=>document.dispatchEvent(new CustomEvent('kanban-show-reply',{detail:first.id}))})
       if(this.fieldsEnabled()){
-        for(const key of ['snoozeUntil','followUp','note'] as const)if(key!=='followUp'||first.status==='Warten')entries.push({label:fields[key],run:()=>this.editField(first,key)})
+        for(const [field,action] of [['snoozeUntil','snooze'],['followUp','follow-up'],['note','note']] as const){
+          if(field!=='followUp'||first.status==='Warten')entries.push({label:fields[field]+' ('+shortcutFor(action)+')',run:()=>this.editField(first,field)})
+        }
       }
     })
   }
   /** Board and folder buttons are recreated on refresh. Read focus immediately before replacement. */
-  rememberPlace(){
+  rememberPlace(keepReadingCard=false){
     const board=document.getElementById('board')!
     const left=board.scrollLeft,top=board.scrollTop
     const sidebar=document.querySelector<HTMLElement>('.side-scroll'),sidebarTop=sidebar?.scrollTop||0
@@ -157,6 +160,7 @@ export class BoardViews {
     const group=active?.closest('.group-cell')?.querySelector<HTMLElement>('[data-group-key]')?.dataset.groupKey
     const mail=active?.dataset.viewId,groupButton=active?.dataset.groupKey
     const folder=active?.closest('#folders button') as HTMLButtonElement|null
+    const readingCard=keepReadingCard?this.rememberReadingCard(board):undefined
     return ()=>{
       if(active && !active.isConnected && document.activeElement===document.body){
         let target:HTMLElement|undefined
@@ -171,7 +175,32 @@ export class BoardViews {
         target?.focus({preventScroll:true})
       }
       board.scrollLeft=left;board.scrollTop=top
+      readingCard?.()
       if(sidebar)sidebar.scrollTop=sidebarTop
+    }
+  }
+  /** Eine vorangestellte Seite verschiebt Karten auch bei unverändertem scrollTop. */
+  private rememberReadingCard(board:HTMLElement){
+    const viewport=board.getBoundingClientRect()
+    if(!viewport.height)return
+    const visible=(card:HTMLElement)=>{
+      const rect=card.getBoundingClientRect()
+      return rect.bottom>viewport.top&&rect.top<viewport.bottom&&rect.right>viewport.left&&rect.left<viewport.right
+    }
+    const focused=document.activeElement?.closest<HTMLElement>('#board [data-view-id]')
+    const card=focused&&visible(focused)?focused:this.cardNodes().find(visible)
+    if(!card)return
+    const id=card.dataset.viewId!,group=card.closest('.group-cell')?.querySelector<HTMLElement>('[data-group-key]')?.dataset.groupKey
+    const offset=card.getBoundingClientRect().top-viewport.top
+    return ()=>{
+      const rect=board.getBoundingClientRect()
+      if(!rect.height)return
+      const match=this.cardNodes().find(node=>node.dataset.viewId===id&&
+        node.closest('.group-cell')?.querySelector<HTMLElement>('[data-group-key]')?.dataset.groupKey===group)
+      if(match){
+        const zoom=Number.parseFloat(getComputedStyle(board).zoom)||1
+        board.scrollTop+=(match.getBoundingClientRect().top-rect.top-offset)/zoom
+      }
     }
   }
   sync(mails:ViewMail[]) {
@@ -423,6 +452,7 @@ export class BoardViews {
     const one=ids.length===1
     if(one){
       add('Antworten','Details',()=>this.api.open(first.id),'details')
+      add('Antworten','Vorschau',()=>this.togglePreview(first.id),'preview')
       if(this.api.openOriginal)add('Antworten','In Outlook öffnen',()=>this.api.openOriginal!(first.id),'open')
       if(this.api.reply){
         add('Antworten','Antworten',()=>this.api.reply!(first.id,false),'reply')
@@ -569,13 +599,23 @@ export class BoardViews {
     this.zoom=Math.min(160,Math.max(80,this.zoom))
     const board=document.getElementById('board');if(board)board.style.zoom=String(this.zoom/100)
   }
+  private togglePreview(id?:string){
+    if(this.layout.previewOpen){this.layout.hide();return}
+    const cards=this.cardNodes()
+    const target=cards.find(card=>id?card.dataset.viewId===id:this.selected.has(card.dataset.viewId!))||cards[0]
+    const mail=this.byId.get(target?.dataset.viewId||'')
+    if(target&&mail){this.pick(mail.id,false,false);target.focus();this.layout.show(mail)}
+  }
   private key(e:KeyboardEvent){
-    if(e.defaultPrevented||e.altKey||document.querySelector('dialog[open]'))return
+    if(e.defaultPrevented||e.isComposing||document.querySelector('dialog[open]'))return
     const input=e.target instanceof HTMLElement?e.target:null
     if(e.key==='Escape' && input?.id==='search'){
       e.preventDefault(); this.clearFilters(); return
     }
-    if(input?.closest('input,textarea,select,[contenteditable=true]'))return
+    if(input?.closest('input,textarea,select,[contenteditable]'))return
+    const keys=eventKeys(e)
+    const action=shortcutBindings.editableAction(keys)
+    if(e.altKey&&!action)return
     const modifier=e.ctrlKey||e.metaKey
     if(modifier && ['+','=','-','0'].includes(e.key)){
       e.preventDefault();this.changeZoom(e.key==='0'?0:e.key==='-'?-10:10);return
@@ -585,17 +625,22 @@ export class BoardViews {
       e.preventDefault();return
     }
     const node=input?.closest<HTMLElement>('[data-view-id]')
-    if(!modifier && e.shiftKey && e.key===' '){
-      if(this.layout.previewOpen)this.layout.hide()
-      else{
-        const target=node||this.cardNodes().find(n=>this.selected.has(n.dataset.viewId!))||this.cardNodes()[0]
-        const mail=this.byId.get(target?.dataset.viewId||'')
-        if(target&&mail){this.pick(mail.id,false,false);target.focus();this.layout.show(mail)}
-      }
+    if(action==='preview'){
+      this.togglePreview(node?.dataset.viewId)
       e.preventDefault();return
     }
     if(!node)return
     const id=node.dataset.viewId!, ids=this.selectedIds(id)
+    if(action==='focus'&&this.api.toggleFocus){
+      e.preventDefault();void this.perform(()=>this.api.toggleFocus!(ids));return
+    }
+    if((action==='follow-up'||action==='snooze'||keys==='K')&&this.fieldsEnabled()){
+      const field=action==='follow-up'?'followUp':action==='snooze'?'snoozeUntil':'note'
+      const mail=this.byId.get(id)
+      if(mail&&(field!=='followUp'||mail.status==='Warten'))this.editField(mail,field)
+      e.preventDefault();return
+    }
+    if(e.altKey||action)return
     if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){
       if(!this.selected.has(id))this.pick(id,false,false)
       this.openMenu(node,node);e.preventDefault();return
@@ -622,16 +667,10 @@ export class BoardViews {
       void this.perform(()=>this.api.acceptSuggestion!(id))
     }else if(!modifier && e.key==='Enter' && this.api.openOriginal){
       void this.perform(()=>this.api.openOriginal!(id))
-    }else if(!modifier && e.key===' '){
+    }else if(!modifier && !e.shiftKey && e.key===' '){
       this.pick(id,false,false);this.api.open(id)
     }else if(!modifier && e.key.toLowerCase()==='r' && this.api.reply){
       void this.perform(()=>this.api.reply!(id,e.shiftKey))
-    }else if(!modifier && e.key.toLowerCase()==='f' && this.api.toggleFocus){
-      void this.perform(()=>this.api.toggleFocus!(ids))
-    }else if(!modifier && ['n','w','k'].includes(e.key.toLowerCase())&&this.fieldsEnabled()){
-      const mail=this.byId.get(id)
-      const field=({n:'followUp',w:'snoozeUntil',k:'note'} as const)[e.key.toLowerCase() as 'n'|'w'|'k']
-      if(mail && (field!=='followUp'||mail.status==='Warten'))this.editField(mail,field)
     }else return
     e.preventDefault()
   }

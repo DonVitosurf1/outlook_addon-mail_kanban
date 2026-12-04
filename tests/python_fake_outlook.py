@@ -17,6 +17,7 @@ class FakeComError(Exception):
 
 class FakeMail:
     Class = 43
+    MessageClass = "IPM.Note"
 
     def __init__(self, entry_id, subject, received: datetime, categories="", body="Text", sender="Absender"):
         self.EntryID = entry_id

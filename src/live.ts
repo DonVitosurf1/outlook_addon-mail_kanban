@@ -1,6 +1,6 @@
 import {rememberUndo,forgetUndo} from './undo-limit'
 import {showToast} from './toast'
-export type Folder = {id:string; name:string; path:string; isInbox?:boolean; omitted?:number}
+export type Folder = {id:string; name:string; path:string; isInbox?:boolean; rootId?:string; omitted?:number}
 /** Satz für die Statuszeile, wenn der Ordnerlauf unterhalb der achten Ebene abbricht. Leer, wenn nichts fehlt. */
 export function omittedFolderNote(folders: readonly {omitted?: unknown}[]): string {
   const count=folders.reduce((sum,folder)=>sum+(typeof folder.omitted==='number'&&folder.omitted>0?folder.omitted:0),0)

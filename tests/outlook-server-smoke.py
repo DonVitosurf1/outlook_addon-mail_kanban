@@ -118,6 +118,10 @@ def checks(proc):
     # Einzelner Ordner
     one = json.loads(ok_out(call(proc, 5, ["--folder", "F-PROJ"])))
     assert one and all(c["folderId"] == "F-PROJ" for c in one)
+    first = json.loads(ok_out(call(proc, 11, ["--folder-page", "INBOX", "1"])))
+    assert [row["id"] for row in first["cards"]] == ["DEMO-1"] and first["next"]
+    last = json.loads(ok_out(call(proc, 12, ["--folder-page", "INBOX", "1", first["next"]])))
+    assert [row["id"] for row in last["cards"]] == ["DEMO-2"] and last["next"] is None
 
     # Nicht portierter Befehl: klarer Fehler, Server läuft weiter
     bad = call(proc, 6, ["--draft", "x", "y", "reply", "Text"])

@@ -37,6 +37,9 @@ Der normale Start aus dem entpackten Ordner benötigt keine Administratorrechte,
 
 ## Bedienung
 
+- Über den **Stern neben einem Ordner** heftest du ihn oben in der Ordnerleiste an. Ein zweiter Klick löst ihn wieder. Jedes Postfach merkt sich seine angehefteten Ordner.
+- Öffne einen Outlook-Ordner und wähle **Ältere Mails laden**, um bis zu 50 weitere Nachrichten zu sehen. Weitere Klicks blättern im selben Ordner zurück. Beim erneuten Öffnen des Ordners gilt wieder das normale Zeitfenster.
+- In der Kürzelübersicht (**?**) kannst du die Tasten für **Wiedervorlage, Nachfassen, Fokus und Vorschau** ändern oder einzeln zurücksetzen.
 - Unten links wechselt **Bildschirmansicht** zwischen **Laptop** (kompakte Karten) und **Zweitmonitor** (größere Betreffzeilen und hervorgehobene fällige Aktionen). Die App merkt sich die Auswahl beim Schließen. In beiden Ansichten öffnen sich Filter, Sortierung und Gruppierung über **Ansicht** oberhalb der Register.
 - Die Seitenleiste **Ansichten** enthält unter anderem „Heute dran“, „Fokus“ und „Gesendet ohne Antwort“. **F** nimmt markierte Karten in den Fokus oder heraus (Outlook-Kategorie „Fokus“).
 - **F1** öffnet die Hilfe, **?** die Kürzelübersicht, **Strg+K** die Befehlspalette, **Strg+F** die Suche. **1–4** ändert den Status ausgewählter Karten. **Strg+Z** nimmt die letzte Aktion zurück.

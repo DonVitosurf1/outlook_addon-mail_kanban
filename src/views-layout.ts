@@ -1,5 +1,6 @@
 import type {ViewMail} from './views-logic'
 import {button as action} from './dom'
+import {shortcutFor} from './shortcuts'
 
 function saved(key:string) {
   try{return localStorage.getItem('board.layout.'+key)||''}catch{return ''}
@@ -37,7 +38,7 @@ export class BoardLayout{
   }
   sync(rows:ViewMail[]){
     if(!saved('waiting-tip') && rows.some(row=>row.status==='Warten' && this.prior.has(row.id)&&this.prior.get(row.id)!=='Warten')){
-      store('waiting-tip','1');this.hint('In „Warten“ setzt N einen Nachfasstermin und W eine Wiedervorlage. Strg+G zeigt gesendete Mails ohne Antwort.','waiting-tip')
+      store('waiting-tip','1');this.hint('In „Warten“ setzt '+shortcutFor('follow-up')+' einen Nachfasstermin und '+shortcutFor('snooze')+' eine Wiedervorlage. Strg+G zeigt gesendete Mails ohne Antwort.','waiting-tip')
     }
     this.prior=new Map(rows.map(m=>[m.id,m.status]))
     if(this.shown && !rows.some(m=>m.id===this.shown))this.hide()

@@ -55,7 +55,7 @@ def _card(mail: MailCard, folder: dict | None) -> dict:
 
 class OutlookReader:
     commands = frozenset({
-        "outlook_folders", "outlook_board", "outlook_folder",
+        "outlook_folders", "outlook_board", "outlook_folder", "outlook_folder_page",
         "outlook_categories", "outlook_correspondence",
     })
     _writes = frozenset({
@@ -241,6 +241,10 @@ class OutlookReader:
             } for row in rows]
         if command == "outlook_categories":
             return [{"name": name, "color": color} for name, color in service.category_colors().items()]
+        if command == "outlook_folder_page":
+            from .web_mail_actions import folder_page
+            return service._call(folder_page, service, args.get("folder"), self._folders,
+                                 args.get("limit"), args.get("cursor"))
         if command == "outlook_correspondence":
             if self._writable:
                 from . import web_mail_actions

@@ -1,4 +1,4 @@
-"""Die Taste ? öffnet die Tastenkürzel-Übersicht, Escape schließt sie."""
+"""Tastenkürzel über die sichtbare Oberfläche belegen, verwenden und zurücksetzen."""
 import os
 import shutil
 from functools import partial
@@ -31,8 +31,53 @@ def check_shortcuts(page, base_url):
     page.keyboard.press('F1')
     dialog.get_by_role('button', name='Tastenkürzel anzeigen').click()
     expect(dialog.get_by_role('heading', name='Tastenkürzel')).to_be_visible()
+    snooze = dialog.get_by_role('row').filter(has_text='Wiedervorlage setzen')
+    preview = dialog.get_by_role('row').filter(has_text='Vorschau ein- oder ausblenden')
+    snooze.get_by_role('button', name='Ändern', exact=True).click()
+    page.keyboard.press('Control+k')
+    expect(snooze).to_contain_text('Befehlspalette')
+    page.keyboard.press('Shift+j')
+    expect(snooze.locator('kbd').first).to_have_text('Umschalt')
+    preview.get_by_role('button', name='Ändern', exact=True).click()
+    page.keyboard.press('v')
     page.keyboard.press('Escape')
     expect(dialog).to_be_hidden()
+    search = page.locator('#search')
+    search.focus()
+    page.keyboard.type('vJ')
+    expect(search).to_have_value('vJ')
+    search.fill('')
+    card = page.locator('#mail-DEMO0000')
+    card.focus()
+    card.press('v')
+    expect(page.get_by_role('complementary', name='Kurzvorschau')).to_be_visible()
+    card.press('v')
+    card.press('w')
+    expect(page.locator('dialog[open]')).to_have_count(0)
+    card.press('Shift+j')
+    expect(page.get_by_role('dialog', name='Wiedervorlage')).to_be_visible()
+    page.keyboard.press('Escape')
+    card.press('Shift+F10')
+    expect(page.get_by_role('menuitem', name='Wiedervorlage Umschalt+J')).to_be_visible()
+    page.keyboard.press('Escape')
+    card.press('Control+k')
+    page.locator('#paletteFilter').fill('Wiedervorlage')
+    expect(page.get_by_role('option', name='Wiedervorlage (Umschalt+J)')).to_be_visible()
+    page.keyboard.press('Escape')
+    card.click()
+    detail = page.locator('#detail')
+    detail.locator('#readerBoard > summary').click()
+    expect(detail.locator('[data-act=snoozeUntil]')).to_have_attribute('aria-keyshortcuts', 'Shift+J')
+    detail.press('Shift+j')
+    expect(page.get_by_role('dialog', name='Wiedervorlage')).to_be_visible()
+    page.keyboard.press('Escape')
+    page.keyboard.press('Escape')
+    page.reload()
+    page.keyboard.press('?')
+    expect(snooze).to_contain_text('Umschalt+J')
+    snooze.get_by_role('button', name='Zurücksetzen', exact=True).click()
+    expect(snooze.locator('kbd')).to_have_text('W')
+    expect(preview.locator('kbd')).to_have_text('V')
 
 
 if __name__ == '__main__':
@@ -49,6 +94,6 @@ if __name__ == '__main__':
                 check_shortcuts(page, f'http://127.0.0.1:{server.server_port}')
                 assert not errors, errors
                 browser.close()
-                print('OK – Tastenkürzel-Übersicht per ? und Hilfe, Escape schließt')
+                print('OK – Kürzel belegen, Konflikt anzeigen, Karte, Menü, Palette, Eingabefokus und Zurücksetzen')
         finally:
             server.shutdown()

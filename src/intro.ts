@@ -1,8 +1,9 @@
 // Kurze Einführung: drei Schritte als schwebende Hinweisblase an Board, Karte und Tab-Leiste.
+import {shortcutFor} from './shortcuts'
 type Step={target:()=>HTMLElement|null;text:string}
 const steps:Step[]=[
   {target:()=>document.getElementById('board'),text:'Jede Spalte ist ein Status. Zieh Karten zwischen Spalten oder drücke 1–4.'},
-  {target:()=>document.querySelector<HTMLElement>('#board .card')||document.getElementById('board'),text:'Klick öffnet die Mail, Rechtsklick zeigt alle Aktionen. F setzt den Tagesfokus.'},
+  {target:()=>document.querySelector<HTMLElement>('#board .card')||document.getElementById('board'),get text(){return 'Klick öffnet die Mail, Rechtsklick zeigt alle Aktionen. '+shortcutFor('focus')+' setzt den Tagesfokus.'}},
   {target:()=>document.getElementById('viewTabs'),text:'Kalender, Vorgänge und Routinen findest du hier. Strg+T startet die Morgen-Triage.'},
 ]
 const keyOf=(source:string)=>'board.layout.intro-'+source

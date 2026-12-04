@@ -36,7 +36,7 @@ function collectCommands() {
   const search = document.querySelector<HTMLInputElement>('#search')!
   const result: Command[] = [{ label: 'Mails durchsuchen', run: () => search.focus() }]
   const controls = document.querySelectorAll<HTMLButtonElement>(
-    '#workActions button, #viewControls button, #cockpit-start, #focusViews button, #folders button',
+    '#workActions button, #viewControls button, #cockpit-start, #focusViews button, #folders button[data-folder-id]',
   )
   for (const button of controls) {
     if (button.id === 'paletteTrigger' || button.disabled || button.closest('[hidden]')) continue

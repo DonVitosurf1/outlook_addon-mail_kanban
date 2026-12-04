@@ -20,6 +20,7 @@ from .outlook_service import (
     SNOOZE_PROP,
     MailServiceError,
     OutlookClosed,
+    OutlookService,
     _HR_BUSY,
     _HR_DISCONNECTED,
     _hresult,
@@ -234,7 +235,7 @@ def _read_cards(service, folder, folder_identity, items, cutoff, done_cutoff, *,
             if require_status and status is None:
                 continue
             status_since = _read_timestamp(item)
-            if status is Status.ERLEDIGT and (status_since or _local_time(item.LastModificationTime)) < done_cutoff:
+            if done_cutoff and status is Status.ERLEDIGT and (status_since or _local_time(item.LastModificationTime)) < done_cutoff:
                 continue
             if not cutoff:
                 received = item.ReceivedTime
@@ -401,14 +402,14 @@ def _correspondence(service, ids, folders, days: int) -> dict:
     return result
 
 
-def _page_arguments(limit, cursor) -> tuple[datetime, str] | None:
+def _page_arguments(limit, cursor, *, pattern=_CURSOR) -> tuple[datetime, str] | None:
     if limit is None and cursor is None:
         return None
     if type(limit) is not int or not 1 <= limit <= 5000:
         raise ValueError("Ungültige Seite für den Rückstand.")
     if cursor is None:
         return None
-    match = _CURSOR.fullmatch(cursor) if isinstance(cursor, str) else None
+    match = pattern.fullmatch(cursor) if isinstance(cursor, str) else None
     if not match:
         raise ValueError("Ungültiger Fortsetzungspunkt.")
     try:
@@ -495,6 +496,65 @@ def _ordered_backlog(rows, after):
         rows = (row for row in rows if row[:2] > after)
     for _, group in groupby(rows, itemgetter(0)):
         yield from sorted(group, key=itemgetter(1))
+
+
+def folder_history(rows, limit, after, read_card):
+    """rows is sorted by descending Outlook time. EntryID orders each group of ties."""
+    cards = []
+    last = None
+    for when, group in groupby(rows, itemgetter(0)):
+        if after and when > after[0]:
+            continue
+        previous_id = None
+        for _, entry_id, item in sorted(group, key=itemgetter(1)):
+            if entry_id == previous_id or (after and when == after[0] and entry_id <= after[1]):
+                continue
+            previous_id = entry_id
+            try:
+                card = read_card(item)
+            except Exception as exc:
+                if not _item_read_error(exc):
+                    raise
+                continue
+            if card is None:
+                continue
+            if len(cards) == limit:
+                return {"cards": cards, "next": _page_cursor(*last)}
+            cards.append(card)
+            last = when, entry_id
+    return {"cards": cards, "next": None}
+
+
+def folder_history_rows(folder, after):
+    def sorted_rows(items):
+        items.Sort("[ReceivedTime]", True)
+        return _received_rows(OutlookService, items)
+
+    items = folder.Items
+    if after and after[0] < datetime.max - timedelta(minutes=1):
+        end = _outlook_date(after[0] + timedelta(minutes=1)).replace("'", "''")
+        try:
+            rows = sorted_rows(items.Restrict(f"[ReceivedTime] <= '{end}'"))
+            first = next(rows, None)
+            if first and first[0] >= after[0]:
+                return chain((first,), rows)
+        except Exception as exc:
+            if not _item_read_error(exc) and _hresult(exc) != -2147024809:  # E_INVALIDARG (Jet-Filter)
+                raise
+    return sorted_rows(items)
+
+
+def folder_page(service, folder_id, folders, limit, cursor):
+    limit = _number(limit, 50, minimum=1)
+    after = _page_arguments(limit, cursor)
+    folder = verified_folder(service, folder_id, folders)
+    identity = _identity(folder)
+    is_sent = identity == _identity(service._ns.GetDefaultFolder(OL_FOLDER_SENT))
+
+    def read_card(item):
+        return next(_read_cards(service, folder, identity, (item,), None, None, is_sent=is_sent), None)
+
+    return folder_history(folder_history_rows(folder, after), limit, after, read_card)
 
 
 def _backlog_page(service, inbox, items, limit, after, *, restricted=False) -> dict | None:

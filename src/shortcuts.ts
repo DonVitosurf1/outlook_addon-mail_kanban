@@ -12,7 +12,7 @@
 export type ShortcutGroup = 'Karte'|'Board'|'Ansichten'|'Triage'|'Dialoge'
 export type ShortcutAction =
   'status-open'|'status-progress'|'status-waiting'|'status-done'|'move-folder'|'open'|'accept-suggestion'|
-  'details'|'preview'|'reply'|'reply-all'|'follow-up'|'snooze'|'note'|'focus'|'navigate'|
+  'details'|'preview'|'reply'|'reply-all'|'follow-up'|'snooze'|'note'|'focus'|'navigate'|'context-menu'|
   'search'|'escape'|'undo'|'zoom-in'|'zoom-out'|'zoom-reset'|'tabs'|'unanswered'|
   'triage'|'cleanup'|'cleanup-status'|'cleanup-back'|'cleanup-skip'|'hide-sent'|'palette'|'help'|'shortcuts'
 export type Shortcut = {id:ShortcutAction, keys:string, action:string, group:ShortcutGroup}
@@ -30,6 +30,7 @@ export const shortcuts:readonly Shortcut[] = [
   s('Karte','open','Eingabe','Original in Outlook öffnen'),
   s('Karte','accept-suggestion','Strg+Eingabe','Ablagevorschlag übernehmen'),
   s('Karte','details','Leertaste','Maildetails öffnen'),
+  s('Karte','context-menu','Umschalt+F10','Kontextmenü öffnen'),
   s('Karte','preview','Umschalt+Leertaste','Vorschau ein- oder ausblenden'),
   s('Karte','reply','R','Antwort in Outlook vorbereiten'),
   s('Karte','reply-all','Umschalt+R','Allen antworten'),
@@ -60,7 +61,62 @@ export const shortcuts:readonly Shortcut[] = [
   s('Dialoge','escape','Escape','Dialog schließen'),
 ]
 
-/** Erste Tastenkombination zu einer Aktion, z. B. für Kontextmenü und Aktionsleiste. */
-export function shortcutFor(action:ShortcutAction):string|undefined {
-  return shortcuts.find(entry=>entry.id===action)?.keys
+const editable=['snooze','follow-up','focus','preview'] as const
+type EditableAction=typeof editable[number]
+export function isEditable(action:ShortcutAction):action is EditableAction {
+  return editable.some(id=>id===action)
 }
+const storageKey='board.shortcuts'
+const allowed=/^(Strg\+)?(Alt\+)?(Umschalt\+)?([A-ZÄÖÜ0-9]|F(?:[1-9]|1[0-2])|Leertaste)$/
+const keyNames:Record<string,string>={' ':'Leertaste',Enter:'Eingabe',Delete:'Entf',Backspace:'Rücktaste',
+  Home:'Pos1',End:'Ende','+':'Plus','=':'Plus','-':'Minus',
+  ArrowUp:'Pfeil hoch',ArrowDown:'Pfeil runter',ArrowLeft:'Pfeil links',ArrowRight:'Pfeil rechts'}
+
+export function eventKeys(event:KeyboardEvent):string {
+  const key=keyNames[event.key]??(event.key.length===1?event.key.toLocaleUpperCase('de'):event.key)
+  return [event.ctrlKey||event.metaKey?'Strg':'',event.altKey?'Alt':'',event.shiftKey?'Umschalt':'',key].filter(Boolean).join('+')
+}
+
+function fixedShortcut(keys:string) {
+  const base=keys.split('+').at(-1)!,ctrl=keys.startsWith('Strg+')
+  if(base.startsWith('Pfeil '))return 'navigate'
+  if(ctrl&&/^[1-9]$/.test(base))return 'move-folder'
+  if(base==='ContextMenu'||keys.endsWith('Umschalt+F10'))return 'context-menu'
+  if(base==='Tab')return 'Tab-Navigation'
+  // Diese globalen Aktionen reagieren auch bei zusätzlich gedrückten Modifikatortasten.
+  const global=ctrl&&['K','T','G','R','F','Z','Plus','Minus','0'].includes(base)?'Strg+'+base:undefined
+  const entry=shortcuts.find(s=>!isEditable(s.id)&&(s.keys===keys||s.keys===global||s.keys===base&&['F1','?','Escape'].includes(base)))
+  return entry?.id
+}
+
+export class ShortcutBindings {
+  private custom:Partial<Record<EditableAction,string>>={}
+  constructor(private storage?:Pick<Storage,'getItem'|'setItem'>){
+    try{
+      const saved=JSON.parse(storage?.getItem(storageKey)||'{}')
+      for(const id of editable){
+        const key=saved?.[id]
+        if(typeof key==='string'&&allowed.test(key)&&!fixedShortcut(key))this.custom[id]=key
+      }
+      if(new Set(editable.map(id=>this.keys(id))).size!==editable.length)this.custom={}
+    }catch{/* Gesperrter oder beschädigter Speicher: Standardbelegung verwenden. */}
+  }
+  keys(action:ShortcutAction):string {
+    return (isEditable(action)&&this.custom[action])||shortcuts.find(entry=>entry.id===action)!.keys
+  }
+  editableAction(keys:string){return editable.find(id=>this.keys(id)===keys)}
+  assign(action:EditableAction,keys=shortcuts.find(entry=>entry.id===action)!.keys):string|undefined {
+    const owner=fixedShortcut(keys)??this.editableAction(keys)
+    if(owner&&owner!==action){
+      const label=shortcuts.find(entry=>entry.id===owner)?.action??owner
+      return keys+' ist bereits belegt: '+label
+    }
+    if(!allowed.test(keys))return 'Wähle einen Buchstaben, eine Ziffer, F1–F12 oder die Leertaste, optional mit Strg, Alt oder Umschalt.'
+    if(keys===shortcuts.find(entry=>entry.id===action)!.keys)delete this.custom[action]
+    else this.custom[action]=keys
+    try{this.storage?.setItem(storageKey,JSON.stringify(this.custom))}catch{/* Belegung gilt für diese Sitzung. */}
+  }
+}
+function browserStorage(){try{return window.localStorage}catch{return undefined}}
+export const shortcutBindings=new ShortcutBindings(browserStorage())
+export function shortcutFor(action:ShortcutAction){return shortcutBindings.keys(action)}

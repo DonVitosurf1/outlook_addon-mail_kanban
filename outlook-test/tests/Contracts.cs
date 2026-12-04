@@ -181,6 +181,7 @@ internal static class Contracts
 
     public static void Main()
     {
+        FolderHistory();
         var ns=new FakeNamespace();
         var commands=new BoardCommands(ns, ns.Inbox, ";");
         Func<string[],object> call=args=>commands.Execute(args,s=>s.Split('|'));
@@ -354,6 +355,28 @@ internal static class Contracts
         Console.WriteLine("OK: Undo-Wertkonflikte, Zeitstempel und Wiederholung");
         Console.WriteLine("OK: Projektordner, HTML-Entwurf, Nachfassen");
         Console.WriteLine("OK: Ordner, Karten, Verschlüsselt, Move/Undo über Refresh, Fehler, Status, Tags, Fristen, Notiz");
+    }
+
+    private static void FolderHistory()
+    {
+        var ns=new FakeNamespace();
+        var folder=ns.Archive;
+        var old=DateTime.Now.AddDays(-100);
+        foreach (var id in new[]{"04","03","02","01"})
+            folder.Items.values.Add(new FakeMail {EntryID=id, Parent=folder, ReceivedTime=id=="04"?DateTime.Now:old,
+                LastModificationTime=old, Categories=id=="02"?"Status: Erledigt":""});
+        var commands=new BoardCommands(ns,ns.Inbox,";");
+        Func<string[],dynamic> call=args=>commands.Execute(args,null);
+        Func<dynamic,string[]> ids=page=>((List<object>)page.cards).Select(x=>(string)((dynamic)x).id).ToArray();
+        dynamic first=call(new[]{"--folder-page","03","2"});
+        Check(((string[])ids(first)).SequenceEqual(new[]{"04","01"}) && first.next!=null,"Historie: erste Seite");
+        folder.Items.values.RemoveAll(m=>m.EntryID=="01");
+        dynamic second=call(new[]{"--folder-page","03","2",(string)first.next});
+        Check(((string[])ids(second)).SequenceEqual(new[]{"02","03"}) && second.next==null,"Historie: Ende mit erledigter Mail");
+        Check(((dynamic)second.cards[0]).status=="Erledigt","Historie: Status erhalten");
+        foreach(var bad in new[]{new[]{"--folder-page","03","51"},new[]{"--folder-page","03","0"},new[]{"--folder-page","03","2","kaputt"}}) {
+            try { call(bad); throw new Exception("Ungültige Ordnerseite angenommen"); } catch(ArgumentException) { }
+        }
     }
 
     // Gleich alte Mails im Rückstand: feste Reihenfolge nach EntryID, nie mehr als die Grenze, keine Lücke, auch wenn die Einschränkung

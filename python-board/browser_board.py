@@ -52,7 +52,7 @@ class BoardServer(ThreadingHTTPServer):
             if command == "outlook_test_window":
                 raise ValueError("Das separate EXE-Testfenster ist im Browserbetrieb deaktiviert.")
             result = self.reader.read(command, args)
-            if args.get("withSource") and command in {"outlook_board", "outlook_folder", "outlook_backlog"}:
+            if args.get("withSource") and command in {"outlook_board", "outlook_folder", "outlook_folder_page", "outlook_backlog"}:
                 result = {"source": "python", "rows": result}
             return result if command.startswith("ai_") else json.dumps(result, ensure_ascii=False)
 
