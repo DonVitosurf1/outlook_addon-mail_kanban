@@ -183,8 +183,9 @@ localStorage.setItem('kanban-board-options-v1', JSON.stringify({poll_seconds:0})
 const folders=[{id:'01',name:'Posteingang',path:'',isInbox:true}]
 window.store=[
   {id:'a1',folderId:'01',folder:'Posteingang',status:'Offen',subject:'Angebot Zentrifuge',sender:'Anna',body:'',tags:['Fokus'],attachments:[]},
-  {id:'b2',folderId:'01',folder:'Posteingang',status:'Offen',subject:'Termin Wartung',sender:'Ben',body:'',tags:['Wichtig'],attachments:[]},
+  {id:'b2',folderId:'01',folder:'Posteingang',status:'Offen',subject:'Termin Wartung',sender:'Ben',body:'Text der Vorschau',tags:['Wichtig'],attachments:[]},
 ]
+localStorage.setItem('outlook-kanban-ai-settings-v1',JSON.stringify({enabled:true,model:'lokal'}))
 window.tagCalls=[]
 window.__TAURI__={core:{invoke:async(name,args={})=>{
   if(name==='outlook_batch'){window.batchActive=args.active;return}
@@ -192,7 +193,19 @@ window.__TAURI__={core:{invoke:async(name,args={})=>{
   if(name==='outlook_folders')return JSON.stringify(folders)
   if(name==='outlook_board')return JSON.stringify(window.store)
   if(name==='outlook_correspondence')return JSON.stringify({incoming:[],sent:[]})
-  if(name==='outlook_compose'){window.composed={to:args.to,subject:args.subject};return}
+  if(name==='outlook_compose'){window.composed={...args};return}
+  if(name==='outlook_body'){
+    window.bodyCalls=(window.bodyCalls||0)+1
+    if(window.noBody)throw Error('Kein Volltext')
+    return JSON.stringify({text:'Original '.repeat(220)+'Bankwechsel'})
+  }
+  if(name==='ai_reply')return 'Erster Entwurf'
+  if(name==='ai_mail_action'){
+    window.modelInput=args.source;window.lastInstruction=args.instruction
+    if(window.delay)return new Promise(resolve=>window.finishAction=()=>resolve({text:'Veraltet'}))
+    if(args.action==='findings')return {findings:[{quote:'Bankwechsel',reason:'Geänderte Zahlungsdaten'}]}
+    return {text:{revise:'Termin Freitag',translate:'Übersetzter Text',compose:'Anfrage zur Messe'}[args.action]}
+  }
   if(name==='outlook_tags'){
     if(!window.batchActive)throw Error('Kategorien ohne Schreibstapel')
     const mail=window.store.find(m=>m.id===args.id)
@@ -245,6 +258,64 @@ def check_live(browser, base):
     live_steps.get_by_role('button', name='Entwurf öffnen').click()
     expect(page.locator('#openError')).to_contain_text('Entwurf in Outlook geöffnet.')
     assert page.evaluate('composed') == {'to': 'anna@example.test', 'subject': 'Stand Messe'}
+    live_steps.get_by_role('button', name='Text vorschlagen').click()
+    case_text = live_steps.get_by_label('Vorgangsentwurf')
+    expect(case_text).to_have_value('Anfrage zur Messe')
+    case_text.fill('Von Hand ergänzt')
+    live_steps.get_by_role('button', name='Mit Text in Outlook öffnen').click()
+    assert page.evaluate('composed.text') == 'Von Hand ergänzt'
+    page.get_by_role('button', name='Auf Deutsch lesen').click()
+    expect(page.locator('#body')).to_have_text('Übersetzter Text')
+    assert len(page.evaluate('modelInput')) > 1500
+    page.get_by_role('button', name='Original anzeigen').click()
+    expect(page.locator('#body')).to_contain_text('Bankwechsel')
+    page.get_by_role('button', name='Auffälligkeiten zeigen').click()
+    expect(page.get_by_text('Geänderte Zahlungsdaten', exact=True)).to_be_visible()
+    assert page.evaluate('bodyCalls') == 1
+    page.get_by_role('button', name='KI-Antwort entwerfen').click()
+    editor = page.get_by_label('KI-Antwort vor dem Öffnen bearbeiten')
+    expect(editor).to_have_value('Erster Entwurf')
+    page.get_by_label('Eigene Anweisung').fill('Per Du')
+    page.get_by_role('button', name='Anwenden', exact=True).click()
+    expect(editor).to_have_value('Termin Freitag')
+    assert page.evaluate('lastInstruction') == 'Per Du'
+    editor.fill('  Termin Freitag!  ')
+    page.get_by_role('button', name='Kürzen', exact=True).click()
+    expect(editor).to_have_value('Termin Freitag')
+    assert page.evaluate('modelInput') == '  Termin Freitag!  '
+    page.get_by_role('button', name='Vorherige Fassung').click()
+    expect(editor).to_have_value('  Termin Freitag!  ')
+    page.evaluate('window.delay=true')
+    page.get_by_role('button', name='Nur Rechtschreibung').click()
+    page.wait_for_function('!!window.finishAction')
+    expect(page.get_by_role('button', name='KI-Antwort entwerfen')).to_be_disabled()
+    editor.fill('Neuere Eingabe')
+    page.evaluate('finishAction()')
+    expect(editor).to_have_value('Neuere Eingabe')
+    page.evaluate('window.finishAction=undefined')
+    page.get_by_role('button', name='Auf Deutsch lesen').click()
+    page.wait_for_function('!!window.finishAction')
+    page.keyboard.press('Escape')
+    page.locator('#mail-b2').click()
+    page.evaluate('finishAction()')
+    expect(page.locator('#body')).not_to_have_text('Veraltet')
+    page.evaluate('window.noBody=true;window.delay=false')
+    page.get_by_role('button', name='Auf Deutsch lesen').click()
+    expect(page.locator('#readerAiActions')).to_contain_text('Ausschnitt')
+    assert page.evaluate('modelInput') == 'Text der Vorschau'
+    page.get_by_role('button', name='Original anzeigen').click()
+    expect(page.locator('#body')).to_have_text('Text der Vorschau')
+    page.evaluate('window.delay=true')
+    page.keyboard.press('Escape')
+    page.get_by_role('tab', name='Vorgänge').click()
+    cases = page.locator('#casesView')
+    cases.get_by_role('button', name='Messe 2027', exact=False).first.click()
+    page.evaluate('window.finishAction=undefined')
+    cases.get_by_role('button', name='Text vorschlagen').click()
+    page.wait_for_function('!!window.finishAction')
+    page.evaluate("document.dispatchEvent(new Event('mailboard:planning'))")
+    page.evaluate('finishAction()')
+    expect(cases.get_by_label('Vorgangsentwurf')).to_have_value('Veraltet')
     assert not errors, errors
     page.close()
 

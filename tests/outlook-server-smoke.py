@@ -24,6 +24,23 @@ def main():
                           text=True, encoding="utf-8", timeout=10)
     assert live.returncode != 0 and not live.stdout, "Live-Start hat Beispieldaten geliefert"
     assert "Outlook" in live.stderr, live.stderr
+    import importlib.util
+    from unittest.mock import Mock
+    spec = importlib.util.spec_from_file_location("board_server", SERVER)
+    server = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(server)
+    backend = server.OutlookBackend.__new__(server.OutlookBackend)
+    backend._ns = Mock()
+    backend._store = "1234"
+    mail = backend._ns.GetItemFromID.return_value
+    mail.Parent.EntryID, mail.Parent.StoreID = "01", "1234"
+    mail.Class, mail.MessageClass, mail.Body = 43, "IPM.Note", "A" * 1700
+    assert json.loads(server.handle(backend, ["--body", "AB01", "01"]))["text"] == mail.Body
+    backend._ns.Application.CreateItem.return_value.GetInspector.WordEditor.Content.Text = ""
+    server.handle(backend, ["--compose", "anna@example.test", "Test", "Termin Freitag"])
+    draft = backend._ns.Application.CreateItem.return_value
+    draft.GetInspector.WordEditor.Range.return_value.InsertBefore.assert_called_once_with("Termin Freitag")
+    draft.Display.assert_called_once_with(False)
     check_unavailable_profile()
     proc = subprocess.Popen(
         [sys.executable, str(SERVER), "--demo"],

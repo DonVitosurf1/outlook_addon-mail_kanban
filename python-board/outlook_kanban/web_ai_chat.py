@@ -425,7 +425,31 @@ def _cluster_name(client, model, args):
     return _name(client, model, "cluster_name", {"betreffs": subjects})
 
 
+def _mail_action(client, model, args):
+    action = _field(args, "action")
+    source = _field(args, "source")
+    instruction = _field(args, "instruction")
+    if action not in {"revise", "compose", "translate", "findings"} or not source.strip():
+        raise LocalModelError("Ungültige Mail-Aktion.")
+    error = "Das Modell hat keine verwertbare Antwort geliefert."
+    data = _ask(client, model, action, {"text": source, "anweisung": instruction}, error)
+    if action != "findings":
+        text = _field(data, "text")
+        if not text.strip():
+            raise LocalModelError(error)
+        return {"text": text}
+    rows = _field(data, "findings", list)
+    findings = []
+    for row in rows:
+        quote = _field(_record(row, "Hinweis"), "quote")
+        reason = _field(row, "reason")
+        if quote.strip() and quote in source and reason.strip():
+            findings.append({"quote": quote, "reason": reason})
+    return {"findings": findings}
+
+
 _CHAT = {
+    "ai_mail_action": _mail_action,
     "ai_analyze": _analyze,
     "ai_choose": _choose,
     "ai_subfolders": _subfolders,

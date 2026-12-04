@@ -7,6 +7,7 @@ import { ADVICE, advicePull } from './model-advice'
 import { localDay } from './views-logic'
 import { NO_MODEL, countDraft, countFeedback, currentVote, filingFunction, filingSource, vote, type VoteField } from './ai-feedback'
 import { addressForm, formOf, styleKey, styleText, type SentSample, type StyleCard } from './style'
+import {revisionControls, type RunAction, type Answer} from './mail-actions'
 import prompts from '../python-board/outlook_kanban/ai_prompts.json'
 import { conversationLabel, draftAheadCandidates, settleConversation, type Conversation } from './conversation'
 
@@ -915,6 +916,12 @@ async function chooseFolder(mail:AiMail, targets:FolderInfo[]):Promise<Suggestio
   if(local)return {...local,reason:local.reason+(issues.length?' · KI nicht verfügbar':'')}
   return {folder:'',reason:['Kein eindeutiger Ablagevorschlag.',...new Set(issues)].join(' ')}
 }
+export const runMailAction:RunAction=async(action,source,instruction='')=>{
+  const cfg=config(),invoke=native()
+  const model=await activeModel(cfg,action==='findings'?'analyze':'reply')
+  return invoke<Answer>('ai_mail_action',{url:cfg.url,model,action,source,instruction})
+}
+
 export function renderAnalysis(container:HTMLElement, mail:AiMail, folders:string[],
     openDraft?:(text:string)=>Promise<boolean|void>, applyTags?:(tags:string[])=>Promise<void>) {
   container.replaceChildren()
@@ -966,6 +973,9 @@ export function renderAnalysis(container:HTMLElement, mail:AiMail, folders:strin
     const generate=document.createElement('button');generate.type='button';generate.textContent='KI-Antwort entwerfen'
     const draft=document.createElement('textarea');draft.hidden=true;draft.rows=6;draft.setAttribute('aria-label','KI-Antwort vor dem Öffnen bearbeiten')
     const open=document.createElement('button');open.type='button';open.hidden=true;open.textContent='Als Entwurf in Outlook öffnen'
+    const setRevising=(busy:boolean)=>{generate.disabled=busy;open.disabled=busy}
+    let controls=revisionControls(draft,runMailAction,setRevising)
+    controls.hidden=true
     // B1: Der erzeugte Entwurf und sein Modell. Beim ersten Öffnen in Outlook zählt, wie stark er geändert wurde.
     let generated:{text:string;model:string}|undefined
     const ready=preparedDraft(mail)
@@ -978,7 +988,8 @@ export function renderAnalysis(container:HTMLElement, mail:AiMail, folders:strin
     }
     generate.onclick=async()=>{
       if(!current(epoch))return
-      generate.disabled=true; feedback.textContent='Antwortvorschlag wird erstellt …'
+      const original=draft.value,wasHidden=draft.hidden
+      generate.disabled=true;draft.readOnly=true;open.disabled=true;controls.disabled=true; feedback.textContent='Antwortvorschlag wird erstellt …'
       try{
         const key=mail.folderPath||mail.folder||''
         const profiles=getLegacyProfiles(), model=await activeModel(cfg,'reply')
@@ -988,9 +999,10 @@ export function renderAnalysis(container:HTMLElement, mail:AiMail, folders:strin
         const args={url:cfg.url,model,mail:{...mail,earlier},profile:profiles[key]||profiles[key.replace(/^\//,'')]||'',style:guide.style,examples:guide.examples}
         draft.value=await streamReply(args,text=>{if(current(epoch)){draft.value=text;draft.hidden=false}},()=>current(epoch))
         generated={text:draft.value,model}
+        const next=revisionControls(draft,runMailAction,setRevising);controls.replaceWith(next);controls=next
         draft.hidden=false;open.hidden=false;feedback.textContent='Antwortvorschlag prüfen und bei Bedarf bearbeiten.'
-      }catch(error){feedback.textContent=String(error)}
-      finally{generate.disabled=false}
+      }catch(error){draft.value=original;draft.hidden=wasHidden;feedback.textContent=String(error)}
+      finally{generate.disabled=false;draft.readOnly=false;open.disabled=false;controls.disabled=false}
     }
     open.onclick=async()=>{
       if(!current(epoch)||!draft.value.trim())return
@@ -1002,7 +1014,7 @@ export function renderAnalysis(container:HTMLElement, mail:AiMail, folders:strin
       }catch(error){feedback.textContent=String(error)}
       finally{open.disabled=false}
     }
-    container.append(generate,draft,open)
+    container.append(generate,draft,controls,open)
   }
 }
 let learningFolders:(()=>Folder[])|undefined

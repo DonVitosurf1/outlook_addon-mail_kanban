@@ -1,4 +1,5 @@
 /** Vorgänge bündeln Mails über die Outlook-Kategorie „Vorgang: Name“. Checkliste und Notiz liegen lokal. */
+import {caseDraft,type RunAction} from './mail-actions'
 import {ask} from './data-settings'
 import {caseItemForm} from './case-steps'
 import {caseMails, caseNameProblem, caseProgress, caseTag, knownCases, type Case} from './planning-logic'
@@ -19,7 +20,8 @@ type Options = {
   publish?(name:string):Promise<void>
   /** Nur mit verbundenem Outlook. Öffnet eine neue Mail für einen Schreibpunkt. */
   canCompose?():boolean
-  compose?(to:string,subject:string):Promise<void>
+  mailAction?():RunAction|undefined
+  compose?(to:string,subject:string,text?:string):Promise<void>
 }
 
 function labelled(text:string,field:HTMLElement){const label=make('label',text);label.append(field);return label}
@@ -38,7 +40,6 @@ export function initCases(options:Options){
   // Ein Neuzeichnen während der Eingabe würde Text und Fokus verwerfen.
   const editing=()=>view.contains(document.activeElement)&&!!document.activeElement?.matches('input:not([type=checkbox]),textarea,select')
   const status=make('p');status.setAttribute('role','status')
-  document.addEventListener('mailboard:planning',()=>{if(active()&&!editing())render()})
   document.addEventListener('mailboard:view',event=>{if((event as CustomEvent).detail==='cases')render()})
 
   function open(name=''){chosen=name;status.textContent='';if(active())render();else showView('cases',true)}
@@ -104,6 +105,8 @@ export function initCases(options:Options){
         draft.disabled=!live
         draft.title=live?'Öffnet eine neue Mail in Outlook.':'Entwürfe gibt es nur im Outlook-Postfach.'
         row.append(draft)
+        const run=options.mailAction?.()
+        if(live&&run&&!c.closed&&!item.done)caseDraft(row,c,item,run,options.compose)
       }
       if(item.mailId)row.append(make('span','Mit Mail abgehakt'))
       row.append(button('Entfernen',()=>update(x=>({...x,items:x.items.filter(i=>i.id!==item.id)}))))
@@ -221,7 +224,8 @@ export function initCases(options:Options){
       item.setAttribute('aria-pressed',String(filtered===caseTag(c.name)))
       return item
     }))
-    if(active()&&!editing())render()
+    const drafting=options.mailAction?.()&&view.querySelector('[data-case-draft-open]')
+    if(active()&&!editing()&&!drafting)render()
   }
   document.addEventListener('mailboard:planning',refresh)
   document.addEventListener('board-commands',event=>{

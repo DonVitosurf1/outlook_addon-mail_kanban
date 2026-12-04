@@ -97,8 +97,11 @@ internal sealed class BoardCommands
         case "--draft":
             if (args.Length == 5) { Draft(args[1],args[2],args[3],args[4]); return null; }
             break;
+        case "--body":
+            if (args.Length == 3) return new { text=(string)BodyPreview(Mail(args[1],args[2]),int.MaxValue) };
+            break;
         case "--compose":
-            if (args.Length == 3) { Compose(args[1],args[2]); return null; }
+            if (args.Length == 3 || args.Length == 4) { Compose(args[1],args[2],args.Length == 4 ? args[3] : ""); return null; }
             break;
         case "--folder-create":
             if (args.Length == 3) return CreateFolder(args[1],args[2]);
@@ -223,7 +226,7 @@ internal sealed class BoardCommands
         return value;
     }
 
-    private void Compose(string to, string subject)
+    private void Compose(string to, string subject, string text)
     {
         if (app==null) throw new InvalidOperationException("Outlook-Anwendung fehlt.");
         to=CheckedLine(to,320,false);
@@ -232,6 +235,7 @@ internal sealed class BoardCommands
         if (to.Length>0) draft.To=to;
         draft.Subject=subject;
         draft.Display(false);
+        InsertText(draft,text);
     }
 
     private void Draft(string id,string folderId,string mode,string text)
@@ -245,11 +249,18 @@ internal sealed class BoardCommands
         case "forward": draft=mail.Forward(); break;
         default: throw new ArgumentException("Unbekannte Entwurfsart.");
         }
+        InsertText(draft,text);
+        draft.Display(false);
+    }
+
+    private static void InsertText(dynamic draft,string text)
+    {
         if (!string.IsNullOrEmpty(text)) {
             switch ((int)draft.BodyFormat) {
             case 1: draft.Body=text+"\r\n\r\n"+(string)draft.Body; break;
             case 2:
                 string html=(string)draft.HTMLBody ?? "";
+                if (string.IsNullOrWhiteSpace(html)) html="<html><body></body></html>";
                 var body=System.Text.RegularExpressions.Regex.Match(html,@"<body\b[^>]*>",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                 if (!body.Success) throw new InvalidOperationException("Der HTML-Entwurf konnte nicht befüllt werden.");
                 string paragraphs=string.Concat(text.Replace("\r\n","\n").Split('\n').Select(line =>
@@ -259,7 +270,6 @@ internal sealed class BoardCommands
             default: throw new InvalidOperationException("Outlook kann diesen Entwurfstyp nicht mit Text befüllen.");
             }
         }
-        draft.Display(false);
     }
 
     private dynamic ProjectParent(string id)
@@ -527,14 +537,14 @@ internal sealed class BoardCommands
         }
     }
 
-    private static string BodyPreview(dynamic mail)
+    private static string BodyPreview(dynamic mail,int limit=1500)
     {
         string kind=(string)mail.MessageClass ?? "";
         if (kind.StartsWith("IPM.Note.SMIME",StringComparison.OrdinalIgnoreCase) &&
             kind.IndexOf("MultipartSigned",StringComparison.OrdinalIgnoreCase)<0) return "";
         try {
             string body=(string)mail.Body ?? "";
-            return body.Substring(0,Math.Min(body.Length,1500));
+            return body.Substring(0,Math.Min(body.Length,limit));
         } catch (COMException ex) { if(!IsItemReadError(ex)) throw; return ""; }
     }
 

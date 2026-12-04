@@ -213,6 +213,10 @@ internal static class Contracts
         ns.Inbox.Items.values.Add(later);
         var other=new FakeMail{EntryID="T4",Parent=ns.Inbox,ConversationID="Andere",Body="Fremd",ReceivedTime=DateTime.Now.AddDays(-3)};
         ns.Inbox.Items.values.Add(other);
+        var originalBody=ns.Mail.Body;
+        ns.Mail.Body=new string('x',1700);
+        Check((string)((dynamic)call(new[]{"--body","AB01","01"})).text==ns.Mail.Body,"Volltext über 1500 Zeichen");
+        ns.Mail.Body=originalBody;
         var thread=(List<object>)call(new[]{"--thread","AB01","01"});
         Check(thread.Count==2,"Zwei frühere Nachrichten");
         Check((string)((dynamic)thread[0]).direction=="gesendet" && ((string)((dynamic)thread[0]).text).Contains("Angebot"),"Neuere gesendete Nachricht zuerst");
@@ -285,6 +289,8 @@ internal static class Contracts
         var compose=new BoardCommands(ns, ns.Inbox, ";", null, app);
         compose.Execute(new[]{"--compose","labor@example.test","Termin bestätigen"}, s=>s.Split('|'));
         Check(app.Created.To=="labor@example.test" && app.Created.Subject=="Termin bestätigen" && app.Created.Displayed,"Neuer Entwurf");
+        compose.Execute(new[]{"--compose","anna@example.test","Termin","Freitag & Montag\nPrüfen"}, s=>s.Split('|'));
+        Check(app.Created.Displayed && System.Net.WebUtility.HtmlDecode(app.Created.HTMLBody).Contains("Freitag & Montag</p><p>Prüfen</p>") && app.Created.HTMLBody.Contains("Zitat"),"Text und Signatur im neuen Entwurf");
         try { compose.Execute(new[]{"--compose","",""}, s=>s.Split('|')); throw new Exception("Leerer Betreff"); }
         catch (ArgumentException) {}
         ns.Mail.Parent=ns.Inbox;
@@ -356,17 +362,17 @@ internal static class Contracts
     {
         var t=new DateTime(2026,5,4,10,0,0);
         Func<FakeNamespace,BoardCommands> make=n=>new BoardCommands(n,n.Inbox,";");
-        Func<BoardCommands,string[],dynamic> exec=(c,a)=>c.Execute(a,s=>s.Split('|'));
+        Func<BoardCommands,string[],dynamic> exec=(commands,a)=>commands.Execute(a,s=>s.Split('|'));
         Func<dynamic,List<string>> idsOf=p=>((List<object>)p.cards).Select(x=>(string)((dynamic)x).id).ToList();
-        Func<BoardCommands,int,string,List<string>> all=(c,limit,cursor)=>{
-            var got=new List<string>();
+        Func<BoardCommands,int,string,List<string>> all=(commands,limit,cursor)=>{
+            var collected=new List<string>();
             for(int guard=0;guard<200;guard++) {
-                dynamic page=exec(c,cursor==null ? new[]{"--backlog-page",limit.ToString()} : new[]{"--backlog-page",limit.ToString(),cursor});
+                dynamic page=exec(commands,cursor==null ? new[]{"--backlog-page",limit.ToString()} : new[]{"--backlog-page",limit.ToString(),cursor});
                 List<string> ids=idsOf(page);
                 Check(ids.Count<=limit,"Nie mehr als die Grenze");
-                got.AddRange(ids);
+                collected.AddRange(ids);
                 cursor=page.next;
-                if(cursor==null) return got;
+                if(cursor==null) return collected;
             }
             throw new Exception("Kein Ende");
         };

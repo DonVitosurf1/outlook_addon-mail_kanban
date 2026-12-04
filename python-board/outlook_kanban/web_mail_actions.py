@@ -29,7 +29,7 @@ from .web_mail_writes import _read_timestamp, _uncertain_on_com_error, verified_
 
 COMMANDS = frozenset({
     "outlook_backlog", "outlook_training", "outlook_inbox", "outlook_thread", "outlook_sent_style",
-    "outlook_open", "outlook_draft", "outlook_compose", "outlook_connect", "outlook_sync_colors", "outlook_correspondence",
+    "outlook_body", "outlook_open", "outlook_draft", "outlook_compose", "outlook_connect", "outlook_sync_colors", "outlook_correspondence",
 })
 _DRAFT_METHODS = {"reply": "Reply", "reply-all": "ReplyAll", "follow-up": "ReplyAll", "forward": "Forward"}
 _CURSOR = re.compile(r"([0-9]{1,19})\|([A-Za-z0-9]{1,8192})")
@@ -74,9 +74,14 @@ def execute(service, command: str, args: dict, folders: dict):
         subject = _compose_line(args.get("subject", ""), 255)
         if not subject:
             raise ValueError("Bitte einen Betreff eingeben.")
-        return service._call(_compose, service, to, subject)
+        text = args.get("text", "")
+        if not isinstance(text, str):
+            raise ValueError("Ungültiger Entwurfstext.")
+        return service._call(_compose, service, to, subject, text)
 
     mail_id, folder_id = args.get("id"), args.get("folder")
+    if command == "outlook_body":
+        return service._call(lambda: {"text": _body(verified_mail(service, mail_id, folder_id, folders))})
     if command == "outlook_thread":
         return service._call(_thread, service, mail_id, folder_id, folders)
     if command == "outlook_open":
@@ -628,13 +633,15 @@ def _open(service, mail_id, folder_id, folders) -> None:
     verified_mail(service, mail_id, folder_id, folders).Display(False)
 
 
-def _compose(service, to: str, subject: str) -> None:
+def _compose(service, to: str, subject: str, text: str) -> None:
     with _uncertain_on_com_error("Outlook konnte den Entwurf nicht bestätigen. Bitte in Outlook prüfen."):
         draft = service._app.CreateItem(0)
         if to:
             draft.To = to
         draft.Subject = subject
         draft.Display(False)
+        if text:
+            _draft_text(draft, text)
 
 
 def _draft(service, mail_id, folder_id, folders, mode, text) -> None:
@@ -651,7 +658,7 @@ def _draft_text(draft, text: str) -> None:
     if body_format == OL_FORMAT_PLAIN:
         draft.Body = text + "\r\n\r\n" + (draft.Body or "")
     elif body_format == OL_FORMAT_HTML:
-        html = draft.HTMLBody or ""
+        html = draft.HTMLBody or "<html><body></body></html>"
         body = re.search(r"<body\b[^>]*>", html, flags=re.IGNORECASE)
         if not body:
             raise MailServiceError("Der HTML-Entwurf konnte nicht befüllt werden.")
