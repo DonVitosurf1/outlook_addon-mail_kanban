@@ -1,0 +1,4 @@
+scripts:
+  # Läuft einmal beim Anlegen eines neuen Worktrees: Abhängigkeiten projektlokal installieren.
+  setup: |
+    npm ci

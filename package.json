@@ -10,7 +10,8 @@
     "desktop": "npm run build && tauri build --no-bundle",
     "test": "node scripts/test.mjs",
     "portable": "npm run helper && npm run desktop && node scripts/package.mjs",
-    "helper": "node scripts/helper.mjs"
+    "helper": "node scripts/helper.mjs",
+    "preview": "node scripts/preview.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.9.0",
