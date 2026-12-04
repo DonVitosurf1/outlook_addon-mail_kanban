@@ -916,6 +916,17 @@ async function chooseFolder(mail:AiMail, targets:FolderInfo[]):Promise<Suggestio
   if(local)return {...local,reason:local.reason+(issues.length?' · KI nicht verfügbar':'')}
   return {folder:'',reason:['Kein eindeutiger Ablagevorschlag.',...new Set(issues)].join(' ')}
 }
+export async function askCaseQuestion(question:string,sources:readonly import('./case-question').CaseSource[]){
+  const epoch=sourceEpoch,cfg=config()
+  requireLive(epoch)
+  if(!cfg.enabled)throw new Error('Lokale KI ist ausgeschaltet.')
+  const model=await activeModel(cfg,'analyze')
+  requireLive(epoch)
+  const answer=await native()<unknown>('ai_case_question',{url:cfg.url,model,question,sources})
+  requireLive(epoch)
+  return answer
+}
+
 export const runMailAction:RunAction=async(action,source,instruction='')=>{
   const cfg=config(),invoke=native()
   const model=await activeModel(cfg,action==='findings'?'analyze':'reply')
@@ -970,6 +981,10 @@ export function renderAnalysis(container:HTMLElement, mail:AiMail, folders:strin
   // Ältere Analysen kennen keine Aufgaben. Beim Öffnen der Details werden sie einmal neu berechnet.
   if(cached&&!Array.isArray(cached.aufgaben))void run()
   if(openDraft){
+    const order=document.createElement('label')
+    order.textContent='Was möchtest du antworten?'
+    const instruction=document.createElement('textarea')
+    instruction.rows=2;instruction.maxLength=1200;order.append(instruction)
     const generate=document.createElement('button');generate.type='button';generate.textContent='KI-Antwort entwerfen'
     const draft=document.createElement('textarea');draft.hidden=true;draft.rows=6;draft.setAttribute('aria-label','KI-Antwort vor dem Öffnen bearbeiten')
     const open=document.createElement('button');open.type='button';open.hidden=true;open.textContent='Als Entwurf in Outlook öffnen'
@@ -988,7 +1003,8 @@ export function renderAnalysis(container:HTMLElement, mail:AiMail, folders:strin
     }
     generate.onclick=async()=>{
       if(!current(epoch))return
-      const original=draft.value,wasHidden=draft.hidden
+      const original=draft.value,wasHidden=draft.hidden,requested=instruction.value
+      instruction.readOnly=true
       generate.disabled=true;draft.readOnly=true;open.disabled=true;controls.disabled=true; feedback.textContent='Antwortvorschlag wird erstellt …'
       try{
         const key=mail.folderPath||mail.folder||''
@@ -996,13 +1012,14 @@ export function renderAnalysis(container:HTMLElement, mail:AiMail, folders:strin
         const guide=await replyGuide(mail,cfg)
         // Mit „Kontext“ kennt der Entwurf den Verlauf und fragt nichts erneut, was dort schon geklärt ist.
         const earlier=cfg.context?await threadOf(mail):[]
-        const args={url:cfg.url,model,mail:{...mail,earlier},profile:profiles[key]||profiles[key.replace(/^\//,'')]||'',style:guide.style,examples:guide.examples}
+        const args={url:cfg.url,model,...(requested.trim()?{instruction:requested.trim()}:{}),mail:{...mail,earlier},profile:profiles[key]||profiles[key.replace(/^\//,'')]||'',style:guide.style,examples:guide.examples}
         draft.value=await streamReply(args,text=>{if(current(epoch)){draft.value=text;draft.hidden=false}},()=>current(epoch))
+        instruction.value=''
         generated={text:draft.value,model}
         const next=revisionControls(draft,runMailAction,setRevising);controls.replaceWith(next);controls=next
         draft.hidden=false;open.hidden=false;feedback.textContent='Antwortvorschlag prüfen und bei Bedarf bearbeiten.'
       }catch(error){draft.value=original;draft.hidden=wasHidden;feedback.textContent=String(error)}
-      finally{generate.disabled=false;draft.readOnly=false;open.disabled=false;controls.disabled=false}
+      finally{instruction.readOnly=false;generate.disabled=false;draft.readOnly=false;open.disabled=false;controls.disabled=false}
     }
     open.onclick=async()=>{
       if(!current(epoch)||!draft.value.trim())return
@@ -1014,7 +1031,7 @@ export function renderAnalysis(container:HTMLElement, mail:AiMail, folders:strin
       }catch(error){feedback.textContent=String(error)}
       finally{open.disabled=false}
     }
-    container.append(generate,draft,controls,open)
+    container.append(order,generate,draft,controls,open)
   }
 }
 let learningFolders:(()=>Folder[])|undefined

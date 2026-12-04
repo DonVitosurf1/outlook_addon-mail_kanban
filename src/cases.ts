@@ -1,5 +1,7 @@
 /** Vorgänge bündeln Mails über die Outlook-Kategorie „Vorgang: Name“. Checkliste und Notiz liegen lokal. */
 import {caseDraft,type RunAction} from './mail-actions'
+import {caseQuestionForm} from './case-question'
+import {askCaseQuestion} from './ai'
 import {ask} from './data-settings'
 import {caseItemForm} from './case-steps'
 import {caseMails, caseNameProblem, caseProgress, caseTag, knownCases, type Case} from './planning-logic'
@@ -36,11 +38,14 @@ export function toggleCaseItem(name:string,itemId:string){
 export function initCases(options:Options){
   let chosen=''
   const view=viewPanel('cases','Vorgänge');view.classList.add('cases-view')
+  let questionForm:({name:string}&ReturnType<typeof caseQuestionForm>)|undefined
+  const clearQuestion=()=>{questionForm?.node.remove();questionForm=undefined}
+  document.addEventListener('mailboard:source-changed',clearQuestion)
   const active=()=>currentView()==='cases'
   // Ein Neuzeichnen während der Eingabe würde Text und Fokus verwerfen.
   const editing=()=>view.contains(document.activeElement)&&!!document.activeElement?.matches('input:not([type=checkbox]),textarea,select')
   const status=make('p');status.setAttribute('role','status')
-  document.addEventListener('mailboard:view',event=>{if((event as CustomEvent).detail==='cases')render()})
+  document.addEventListener('mailboard:view',event=>{if((event as CustomEvent).detail==='cases')render();else clearQuestion()})
 
   function open(name=''){chosen=name;status.textContent='';if(active())render();else showView('cases',true)}
   async function assign(ids:string[],name:string,on:boolean){
@@ -128,6 +133,14 @@ export function initCases(options:Options){
       mailList.append(row)
     }
     box.append(mailList)
+    if(options.mailAction?.()){
+      if(questionForm?.name!==c.name){
+        clearQuestion()
+        questionForm={name:c.name,...caseQuestionForm(()=>caseMails(options.getMails(),c.name),askCaseQuestion,options.onPick)}
+      }
+      questionForm.sync()
+      box.append(questionForm.node)
+    }else clearQuestion()
 
     const actions=make('div');actions.className='cockpit-actions'
     const selected=options.selection().filter(id=>!linked.some(m=>m.id===id))
@@ -210,6 +223,7 @@ export function initCases(options:Options){
   }
   /** Seitenleiste: offene Vorgänge mit Anzahl geladener Mails. */
   function refresh(){
+    questionForm?.sync()
     const section=document.getElementById('casesSection'),nav=document.getElementById('caseViews')
     if(!section||!nav)return
     const mails=options.getMails(),cases=allCases(mails).filter(c=>!c.closed)

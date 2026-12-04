@@ -40,6 +40,7 @@ window.__TAURI__={core:{invoke:async(name,args={})=>{
   ])
   if(name==='ai_style')return {anrede:'Hallo',form:'Du',gruss:'Viele Grüße',laenge:'kurz',wendungen:'bitte um Rückmeldung'}
   if(name==='ai_rank')return [{id:'0',score:0.9},{id:'1',score:0.2},{id:'2',score:0.1}]
+  if(name==='ai_reply' && window.replyFails)throw Error('Modell nicht erreichbar')
   if(name==='ai_reply')return 'Hallo Anna, ich prüfe den Termin.'
   throw Error('Unerwarteter Befehl: '+name)
 }}}
@@ -75,7 +76,20 @@ def run(browser, base):
     assert saved['form'] == 'Du' and 'Hallo' in saved['text'], saved
     page.keyboard.press('Escape')
     page.locator('#mail-a1').click()
-    page.get_by_role('button', name='KI-Antwort entwerfen').click()
+    order = page.get_by_label('Was möchtest du antworten?')
+    order.fill('Donnerstag anbieten')
+    page.evaluate('window.replyFails=true')
+    generate = page.get_by_role('button', name='KI-Antwort entwerfen')
+    generate.click()
+    expect(page.get_by_text('Error: Modell nicht erreichbar')).to_be_visible()
+    expect(order).to_have_value('Donnerstag anbieten')
+    page.evaluate('window.replyFails=false')
+    generate.click()
+    expect(order).to_have_value('')
+    assert page.evaluate("calls.filter(c=>c[0]==='ai_reply').at(-1)[1].instruction") == 'Donnerstag anbieten'
+    generate.click()
+    expect(generate).to_be_enabled()
+    assert page.evaluate("!('instruction' in calls.filter(c=>c[0]==='ai_reply').at(-1)[1])")
     expect(page.get_by_label('KI-Antwort vor dem Öffnen bearbeiten')).to_have_value('Hallo Anna, ich prüfe den Termin.')
     reply = [args for name, args in page.evaluate('window.calls') if name == 'ai_reply'][-1]
     assert 'Ansprache an diesen Empfänger: Du' in reply['style'], reply['style']

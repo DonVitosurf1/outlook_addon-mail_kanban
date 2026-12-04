@@ -24,7 +24,7 @@ if(!sessionStorage.getItem('seeded')){
 }
 const folders=[{id:'01',name:'Posteingang',path:'',isInbox:true}]
 const mail=(id,subject,conv)=>({id,folderId:'01',folder:'Posteingang',status:'Offen',subject,sender:'Anna',body:'Inhalt '+subject,tags:[],attachments:[],received:'2026-10-2'+id.slice(1)+'T10:00:00',conversationId:conv})
-window.store=[mail('m1','Rechnung Strom','c1'),mail('m2','Zahlungserinnerung','c2'),mail('m3','Urlaubsplanung','c3'),mail('m4','Mahnung offen','c2')]
+window.store=[mail('m1','Rechnung Strom','c1'),mail('m2','Zahlungserinnerung','c2'),mail('m3','Urlaubsplanung ANG-4711','c3'),mail('m4','Mahnung offen','c2')]
 window.calls=[]
 window.__TAURI__={core:{invoke:async(name,args={})=>{
   window.calls.push([name,args])
@@ -34,10 +34,11 @@ window.__TAURI__={core:{invoke:async(name,args={})=>{
   if(name==='outlook_correspondence')return JSON.stringify({incoming:[],sent:[]})
   if(name==='ai_embed')return args.items.length
   if(name==='ai_groups')return []
+  if(name==='ai_rank' && window.pauseRanking)await new Promise(resolve=>window.releaseRank=resolve)
   if(name==='ai_rank'&&window.rankFails)throw Error('Modell nicht erreichbar')
   if(name==='ai_rank'){
     const score={Strom:0.4,Zahlungserinnerung:0.9,Mahnung:0.7,Urlaubsplanung:0.1}
-    return args.items.map(i=>({id:i.id,score:score[Object.keys(score).find(k=>i.text.includes(k))]})).sort((a,b)=>b.score-a.score)
+    return args.items.filter(i=>!(args.query==='ANG-4711' && i.text.includes('Urlaubsplanung'))).map(i=>({id:i.id,score:score[Object.keys(score).find(k=>i.text.includes(k))]})).sort((a,b)=>b.score-a.score)
   }
   throw Error('Unerwarteter Befehl: '+name)
 }}}
@@ -73,6 +74,16 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Quiet, directory=root / 'dist
         assert ids[0] in ('mail-m2', 'mail-m4') and ids[1] == 'mail-m1', ids
         expect(page.locator('#mail-m3')).to_have_count(0)
 
+        # Ein Worttreffer unterhalb der semantischen Schwelle führt die Trefferliste an.
+        page.evaluate('window.pauseRanking=true')
+        page.locator('#search').fill('ANG-4711')
+        page.wait_for_function('!!window.releaseRank')
+        expect(page.locator('.card')).to_have_count(1)
+        expect(page.locator('#mail-m3')).to_be_visible()
+        page.evaluate('window.pauseRanking=false;releaseRank()')
+        expect(page.locator('.card')).to_have_count(3)
+        expect(page.locator('.card').first).to_have_attribute('id', 'mail-m3')
+
         # Fällt ai_rank aus, gilt die Wortsuche mit Hinweis.
         page.evaluate("rankFails=true")
         page.locator('#search').fill('Urlaub')
@@ -97,7 +108,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Quiet, directory=root / 'dist
         similar = page.locator('#similar')
         expect(similar).to_be_visible()
         names = similar.locator('button').all_inner_texts()
-        assert 'Mahnung offen' not in names and 'Zahlungserinnerung' not in names and names == ['Rechnung Strom', 'Urlaubsplanung'], names
+        assert 'Mahnung offen' not in names and 'Zahlungserinnerung' not in names and names == ['Rechnung Strom', 'Urlaubsplanung ANG-4711'], names
         similar.get_by_role('button', name='Rechnung Strom').click()
         expect(page.locator('#subject')).to_have_text('Rechnung Strom')
         assert not errors, errors

@@ -239,8 +239,14 @@ export class BoardViews {
     if(scope!==this.threadScope){this.expandedThreads.clear();this.threadScope=scope}
     const result=orderCards(source.rows,this.sort.value as Sort,this.overdueDays)
     const relevance=this.relevance?.()
-    if(relevance)result.splice(0,result.length,...orderByRelevance(result,relevance))
     result.sort((a,b)=>Number(this.marks.returned.has(b.id))-Number(this.marks.returned.has(a.id)))
+    if(relevance){
+      const ranks=new Map(relevance)
+      for(const [id,members] of source.members){
+        ranks.set(id,Math.max(...members.map(mail=>relevance.get(mail.id)??-Infinity)))
+      }
+      result.splice(0,result.length,...orderByRelevance(result,ranks))
+    }
     this.groups=groupCards(result,this.group.value as Group)
     const ids=new Set(result.map(m=>m.id))
     for(const id of this.selected)if(!ids.has(id))this.selected.delete(id)

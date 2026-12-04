@@ -199,6 +199,15 @@ window.__TAURI__={core:{invoke:async(name,args={})=>{
     if(window.noBody)throw Error('Kein Volltext')
     return JSON.stringify({text:'Original '.repeat(220)+'Bankwechsel'})
   }
+  if(name==='ai_case_question'){
+    window.askedSources=args.sources
+    const claims=[
+      {text:'Belegte Antwort',evidence:[{sourceId:'b2',quote:'Text der Vorschau'}]},
+      {text:'Fremde Mail',evidence:[{sourceId:'anders',quote:'Text der Vorschau'}]},
+      {text:'Erfundener Beleg',evidence:[{sourceId:'b2',quote:'garantiert bestätigt'}]}]
+    if(window.waitQuestion)return new Promise(resolve=>window.finishQuestion=()=>resolve({claims}))
+    return {claims}
+  }
   if(name==='ai_reply')return 'Erster Entwurf'
   if(name==='ai_mail_action'){
     window.modelInput=args.source;window.lastInstruction=args.instruction
@@ -316,6 +325,24 @@ def check_live(browser, base):
     page.evaluate("document.dispatchEvent(new Event('mailboard:planning'))")
     page.evaluate('finishAction()')
     expect(cases.get_by_label('Vorgangsentwurf')).to_have_value('Veraltet')
+    field = cases.get_by_label('Frage zum Vorgang')
+    field.fill('Was steht in der Vorschau?')
+    cases.get_by_role('button', name='Vorgang fragen').click()
+    expect(cases.get_by_text('Belegte Antwort', exact=True)).to_be_visible()
+    expect(cases.get_by_text('Erfundener Beleg', exact=True)).to_have_count(0)
+    expect(cases.get_by_text('Fremde Mail', exact=True)).to_have_count(0)
+    assert set(page.evaluate('askedSources.map(s=>s.id)')) == {'a1', 'b2'}
+    cases.locator('form').get_by_role('button', name='Termin Wartung · Ben').click()
+    expect(page.locator('#subject')).to_have_text('Termin Wartung')
+    page.keyboard.press('Escape')
+    cases.get_by_role('button', name='Zuordnung lösen').first.click()
+    expect(cases.get_by_text('Belegte Antwort', exact=True)).to_have_count(0)
+    cases.get_by_label('Frage zum Vorgang').fill('Was steht noch im Vorgang?')
+    page.evaluate('window.waitQuestion=true')
+    cases.get_by_role('button', name='Vorgang fragen').click()
+    page.wait_for_function('!!window.finishQuestion')
+    page.evaluate("document.dispatchEvent(new Event('mailboard:source-changed')); finishQuestion()")
+    expect(cases.get_by_text('Belegte Antwort', exact=True)).to_have_count(0)
     assert not errors, errors
     page.close()
 
