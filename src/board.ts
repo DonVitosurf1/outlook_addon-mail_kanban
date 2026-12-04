@@ -46,6 +46,7 @@ import './setup-profiles'
 import './setup-compare'
 import './setup-inbox'
 import {element as tag} from './dom'
+import { initWhatsNew } from './whats-new-ui'
 
 type Counter='filed'|'followed_up'|'snoozed'
 type Field = 'note'|'followUp'|'snoozeUntil'
@@ -70,6 +71,7 @@ const demoFolders:Folder[] = [...new Set(['Posteingang','Organisation','Pipetten
 const el = <T extends HTMLElement>(id:string) => document.getElementById(id) as T
 const search = el<HTMLInputElement>('search')
 let semantic:ReturnType<typeof initSemanticSearch<Mail>>|undefined
+initWhatsNew()
 const dialog = el<HTMLDialogElement>('detail')
 const undoButton = el<HTMLButtonElement>('undo')
 const inboxButton=el<HTMLButtonElement>('loadInbox')
