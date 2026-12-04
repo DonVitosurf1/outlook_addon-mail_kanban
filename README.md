@@ -61,6 +61,9 @@ Ohne KI lassen sich Mails verarbeiten und Ablageziele anhand von Regeln, Steckbr
 - [Datenübernahme](docs/DATEN.md)
 - [Windows-Abnahme](docs/WINDOWS-ABNAHME.md)
 - [Designentscheidungen](DESIGN.md)
+- [Änderungen je Version](CHANGELOG.md)
+- [Datenschutz](PRIVACY.md)
+- [Sicherheitslücken melden](SECURITY.md)
 
 ## Unter Windows selbst bauen
 
