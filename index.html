@@ -56,7 +56,7 @@
     </header>
 
     <div class="board-heading">
-      <div class="board-title"><h1 id="title">Outlook-Postfach</h1><p id="summary" aria-live="polite"></p></div>
+      <div class="board-title"><h1 id="title">Outlook-Postfach</h1><p id="summary" aria-live="polite"></p><button id="showIndividual" type="button" hidden>Alle einzeln anzeigen</button></div>
       <span class="selection-count" id="selectionCount" aria-live="polite"></span>
       <button id="triageStart" class="accent" type="button" aria-keyshortcuts="Control+T" hidden>Morgen-Triage starten</button>
     </div>
@@ -71,7 +71,12 @@
     <p id="message" role="status"></p>
   </main>
 
-  <dialog id="detail" aria-labelledby="subject">
+  <dialog id="detail" aria-labelledby="subject" closedby="any">
+    <nav id="readerNav" aria-label="Mails durchblättern" hidden>
+        <button id="readerPrev" type="button" aria-label="Vorherige Mail" title="Vorherige Mail (←)">←</button>
+        <span id="readerPosition" aria-live="polite"></span>
+        <button id="readerNext" type="button" aria-label="Nächste Mail" title="Nächste Mail (→)">→</button>
+      </nav>
     <form method="dialog" class="dialog-tools"><button class="close" aria-label="Maildetails schließen">×</button></form>
     <small class="dialog-label">Maildetails</small>
     <h2 id="subject"></h2><p id="from"></p>

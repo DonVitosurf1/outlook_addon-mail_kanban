@@ -592,6 +592,8 @@ function fillDetailBar(mail:Mail) {
   focus.setAttribute('aria-pressed',String(hasFocus(mail)))
 }
 function initDetailBar() {
+  el('readerPrev').onclick=()=>stepReader(-1)
+  el('readerNext').onclick=()=>stepReader(1)
   const bar=el('detailBar')
   for(const b of bar.querySelectorAll<HTMLButtonElement>('button[data-key]')) {
     const keys=shortcutFor(b.dataset.key as ShortcutAction)
@@ -611,6 +613,9 @@ function initDetailBar() {
     const t=e.target as HTMLElement
     if(e.ctrlKey||e.altKey||e.metaKey||e.defaultPrevented||!selected||t.closest('input,textarea,select,[contenteditable]'))return
     const key=e.key.toLowerCase()
+    if(!e.shiftKey&&(key==='arrowleft'||key==='arrowright')){
+      e.preventDefault();stepReader(key==='arrowleft'?-1:1);return
+    }
     if(key==='r'){
       const b=bar.querySelector<HTMLButtonElement>('[data-draft='+(e.shiftKey?'reply-all':'reply')+']')
       if(b&&!b.disabled)b.click()
@@ -782,10 +787,32 @@ function fillDetail(mail:Mail) {
   }
   suggest.onclick=()=>void currentSuggestion?.(false)
 }
+function readerTargets(){
+  const targets=new Map<string,HTMLElement>()
+  for(const node of document.querySelectorAll<HTMLElement>('#board .lane:not(.folded) [data-view-id], #board .lane:not(.folded) details[open] [data-thread-mail]')){
+    const id=node.dataset.viewId||node.dataset.threadMail!
+    if(!targets.has(id))targets.set(id,node)
+  }
+  return targets
+}
+function stepReader(offset:number){
+  if(!selected)return
+  const ids=[...readerTargets().keys()],index=ids.indexOf(selected.id)
+  if(index>=0&&ids[index+offset]){
+    pick(ids[index+offset]);dialog.scrollTop=0;el('subject').focus({preventScroll:true})
+  }
+}
+function updateReaderPosition(id:string){
+  const ids=[...readerTargets().keys()],index=ids.indexOf(id)
+  el('readerNav').hidden=index<0
+  el('readerPosition').textContent=index<0?'':(index+1)+' von '+ids.length
+  el<HTMLButtonElement>('readerPrev').disabled=index<=0
+  el<HTMLButtonElement>('readerNext').disabled=index<0||index===ids.length-1
+}
 function pick(id:string) {
   const m=mails.find(row=>row.id===id)
   if(!m)return
-  selected=m;fillDetail(m)
+  selected=m;fillDetail(m);updateReaderPosition(id)
   if(!dialog.open)dialog.showModal()
 }
 function makeCard(mail:Mail,config:Record<string,unknown>,hint?:string,caseStates:readonly CaseState[]=[]) {
@@ -832,7 +859,8 @@ function render() {
   const visible=views.filter(mails.filter(m=>(isLive()||!scope||m.folder===scope)&&(semantic?.active()?semantic.matches(m,x=>matchesQuery(x,search.value)):matchesQuery(m,search.value))))
   el('title').textContent=!hasMailbox()?'Outlook-Postfach':isLive()?(activeTransport==='server-demo'?'Beispielpostfach · ':'Outlook · ')+(scope==='__backlog'?'Aufräumen':folders.find(f=>f.id===scope)?.name||'Alle Mails'):scope||'Alle Mails'
   semantic?.sync()
-  el('summary').textContent=!hasMailbox()?'':visible.length+' von '+mails.length+' Mails'+(semantic?.hint()?' · '+semantic.hint():'')
+  el('summary').textContent=!hasMailbox()?'':views.summary(visible.length,mails.length,search.value,scope==='__backlog'?'Aufräumen':folders.find(f=>f.id===scope)?.name||scope)+(semantic?.hint()?' · '+semantic.hint():'')
+  if(!hasMailbox())el('showIndividual').hidden=true
   const board=el('board');board.replaceChildren()
   board.hidden=el('viewMenu').hidden=!hasMailbox()
   if(!hasMailbox()){controls();return}
@@ -852,6 +880,7 @@ function render() {
   }
   controls()
   restorePlace()
+  if(dialog.open&&selected)updateReaderPosition(selected.id)
 }
 async function openOriginal(mail:Mail) {
   if(!isLive())return
@@ -1088,7 +1117,7 @@ async function start() {
   const vipButton=tag('button','VIP-Liste bearbeiten …');vipButton.type='button';vipButton.id='editVip';vipButton.onclick=()=>views.editVip();parts.board.append(vipButton)
   syncColors=colorSettings(parts.outlook,service,()=>isLive(),render)
   initDetailBar()
-  dialog.onclose=()=>{suggestionVersion++;if(selected)document.getElementById('mail-'+selected.id)?.focus()}
+  dialog.onclose=()=>{suggestionVersion++;if(selected)readerTargets().get(selected.id)?.focus()}
   search.oninput=()=>{if(!semantic?.active())render()}
   semantic=initSemanticSearch({mails:()=>mails,render,input:search,toggle:el<HTMLButtonElement>('semanticToggle')})
   views.setRelevance(()=>semantic?.relevance())

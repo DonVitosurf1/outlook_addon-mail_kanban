@@ -1,6 +1,6 @@
 import {ArrivalMarks,collapseThreads, groupCards, localDay, matchesFocus, matchesSplit, orderByRelevance, orderCards} from './views-logic'
 import {BoardLayout} from './views-layout'
-import {cardRow, counter} from './card-content'
+import {cardRow} from './card-content'
 import {shortcutFor} from './shortcuts'
 import type {ShortcutAction} from './shortcuts'
 import {showView} from './tabs'
@@ -70,7 +70,9 @@ export class BoardViews {
   private categories:string[]=[]
   private anchor=''
   private threads=remembered('threads')!=='false'
-  private hiddenThreads=new Map<string,number>()
+  private threadMembers=new Map<string,ViewMail[]>()
+  private expandedThreads=new Set<string>()
+  private threadScope=''
   private collapsedGroups=new Set<string>()
   private focus:Focus='all'
   private focusButtons=new Map<Focus,HTMLButtonElement>()
@@ -114,6 +116,7 @@ export class BoardViews {
     controls?.append(edit,this.resetButton)
     const threadBox=element('input');threadBox.type='checkbox';threadBox.checked=this.threads
     threadBox.onchange=()=>{this.threads=threadBox.checked;remember('threads',String(this.threads));refresh()}
+    document.getElementById('showIndividual')!.onclick=()=>{if(threadBox.checked)threadBox.click()}
     const threadLabel=element('label');threadLabel.append(threadBox,' Unterhaltungen zusammenfassen')
     controls?.insertBefore(threadLabel,edit)
     window.addEventListener('kanban-analysis',()=>this.api.render())
@@ -198,11 +201,14 @@ export class BoardViews {
   }
   filter<T extends ViewMail>(mails:T[]) {
     const today=localDay()
-    const source=this.threads?collapseThreads(mails,today):{rows:mails,hidden:new Map<string,number>()}
-    this.hiddenThreads=source.hidden
-    const result=orderCards(source.rows.filter(m=> (!this.extra || this.extra(m)) && matchesFocus(m,this.focus,today,this.overdueDays) &&
+    const matched=mails.filter(m=> (!this.extra || this.extra(m)) && matchesFocus(m,this.focus,today,this.overdueDays) &&
       matchesSplit(m,this.split.value as Split,this.vipTokens,today,this.overdueDays) &&
-      (!this.tag.value || m.tags.includes(this.tag.value))),this.sort.value as Sort,this.overdueDays)
+      (!this.tag.value || m.tags.includes(this.tag.value)))
+    const source=this.threads?collapseThreads(matched,today):{rows:matched,members:new Map<string,T[]>()}
+    this.threadMembers=source.members
+    const scope=this.api.scopeIdentity?.()||''
+    if(scope!==this.threadScope){this.expandedThreads.clear();this.threadScope=scope}
+    const result=orderCards(source.rows,this.sort.value as Sort,this.overdueDays)
     const relevance=this.relevance?.()
     if(relevance)result.splice(0,result.length,...orderByRelevance(result,relevance))
     result.sort((a,b)=>Number(this.marks.returned.has(b.id))-Number(this.marks.returned.has(a.id)))
@@ -211,6 +217,23 @@ export class BoardViews {
     for(const id of this.selected)if(!ids.has(id))this.selected.delete(id)
     this.updateCounter()
     return result
+  }
+  summary(cards:number,total:number,query:string,scope:string) {
+    let hidden=0
+    for(const members of this.threadMembers.values())hidden+=members.length-1
+    const matched=cards+hidden
+    const reasons:string[]=[]
+    if(query.trim())reasons.push('Suche „'+query.trim()+'“')
+    if(scope)reasons.push('Ordner: '+scope)
+    if(this.focus!=='all'||this.all.some(m=>!matchesFocus(m,'all')))
+      reasons.push(this.focusButtons.get(this.focus)!.dataset.label!)
+    if(this.split.value)reasons.push(this.split.selectedOptions[0].text)
+    if(this.tag.value)reasons.push('Kategorie: '+this.tag.value)
+    if(this.extra)reasons.push('Triage')
+    document.getElementById('showIndividual')!.hidden=!hidden
+    const count=hidden&&matched===total?total+' Mails':matched+' von '+total+' Mails'
+    if(hidden)reasons.unshift(cards+' Karten',hidden+' in Unterhaltungen zusammengefasst')
+    return [count,...reasons].join(' · ')
   }
   bindLane(lane:HTMLElement,heading:HTMLElement,status:string){this.layout.lane(lane,heading,status,this.groups.length,!!this.group.value && this.groups.length>0)}
   cards<T extends ViewMail>(mails:T[],make:(mail:T)=>HTMLElement,status:string) {
@@ -254,7 +277,27 @@ export class BoardViews {
       for(const row of rows){
         const card=make(row)
         if(displayed.has(row.id))card.removeAttribute('id')
-        displayed.add(row.id);append(card)
+        displayed.add(row.id)
+        const members=this.threadMembers.get(row.id)
+        if(!members){append(card);continue}
+        const wrapper=element('div','','thread-card')
+        const thread=element('details'),count=members.length-1
+        const key=JSON.stringify([row.conversationId,row.status])
+        thread.open=this.expandedThreads.has(key)
+        thread.ontoggle=()=>{
+          if(!thread.isConnected)return
+          if(thread.open)this.expandedThreads.add(key);else this.expandedThreads.delete(key)
+        }
+        thread.append(element('summary',count===1?'1 weitere Mail der Unterhaltung':count+' weitere Mails der Unterhaltung'))
+        for(const mail of members){
+          const date=new Date(mail.received||'')
+          const item=button('',()=>this.api.open(mail.id))
+          item.dataset.threadMail=mail.id
+          item.append(element('small',[Number.isNaN(date.getTime())?'Datum unbekannt':date.toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'}),mail.sender].filter(Boolean).join(' · ')),
+            element('span',mail.subject||'(ohne Betreff)'))
+          thread.append(item)
+        }
+        wrapper.append(card,thread);append(wrapper)
       }
     }
     return nodes
@@ -272,8 +315,6 @@ export class BoardViews {
         const foot=card.querySelector(':scope > .card-foot')
         if(foot)foot.before(note);else card.append(note)
       }
-      const hidden=this.hiddenThreads.get(mail.id)
-      if(hidden)cardRow(card,'counters').append(counter('+'+hidden,hidden===1?'Eine weitere Mail der Unterhaltung':hidden+' weitere Mails der Unterhaltung','thread'))
     }
     card.setAttribute('aria-pressed',String(this.selected.has(id)))
     card.addEventListener('click',e=>{

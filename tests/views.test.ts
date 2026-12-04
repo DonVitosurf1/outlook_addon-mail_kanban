@@ -52,7 +52,7 @@ test('Zusammenfassen behält die neueste Nachricht je Status und alle schlafende
   const d={...a,id:'D',snoozeUntil:'2026-11-25'}
   const result=collapseThreads([a,b,c,d],today)
   assert.deepEqual(result.rows.map(m=>m.id),['B','C','D'])
-  assert.equal(result.hidden.get('B'),1)
+  assert.deepEqual(result.members.get('B')?.map(m=>m.id),[a.id,'B'])
 })
 
 test('Warten sortiert unabhängig von gewählter Sortierung nach Nachfasstermin oder Werktag',()=>{

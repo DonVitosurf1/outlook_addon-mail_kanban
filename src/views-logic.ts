@@ -118,23 +118,23 @@ export function groupCards<T extends ViewMail>(mails:T[],by:Group) {
 
 /** The newest message represents its conversation within one status column. */
 export function collapseThreads<T extends ViewMail>(mails:T[],today=localDay()) {
-  const conversations=new Map<string,{row:T;hidden:number}>()
+  const conversations=new Map<string,{row:T;members:T[]}>()
   const single:T[]=[]
   for(const mail of mails){
     if(!mail.conversationId || isSnoozed(mail,today)){single.push(mail);continue}
     const key=JSON.stringify([mail.conversationId,mail.status])
     const group=conversations.get(key)
-    if(!group){conversations.set(key,{row:mail,hidden:0});continue}
-    group.hidden++
+    if(!group){conversations.set(key,{row:mail,members:[mail]});continue}
+    group.members.push(mail)
     if((mail.received||'')>(group.row.received||''))group.row=mail
   }
-  const hidden=new Map<string,number>()
+  const members=new Map<string,T[]>()
   for(const group of conversations.values()){
     single.push(group.row)
-    if(group.hidden)hidden.set(group.row.id,group.hidden)
+    if(group.members.length>1)members.set(group.row.id,group.members.sort((a,b)=>(a.received||'').localeCompare(b.received||'')))
   }
   const ids=new Set(single.map(mail=>mail.id))
-  return {rows:mails.filter(mail=>ids.has(mail.id)),hidden}
+  return {rows:mails.filter(mail=>ids.has(mail.id)),members}
 }
 
 export class ArrivalMarks{
