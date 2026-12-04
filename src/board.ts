@@ -46,6 +46,9 @@ import './setup-profiles'
 import './setup-compare'
 import './setup-inbox'
 import {element as tag} from './dom'
+import { initWhatsNew } from './whats-new-ui'
+import { initSearchChips } from './search-chips'
+import { installErrorGuard } from './error-guard'
 
 type Counter='filed'|'followed_up'|'snoozed'
 type Field = 'note'|'followUp'|'snoozeUntil'
@@ -70,6 +73,9 @@ const demoFolders:Folder[] = [...new Set(['Posteingang','Organisation','Pipetten
 const el = <T extends HTMLElement>(id:string) => document.getElementById(id) as T
 const search = el<HTMLInputElement>('search')
 let semantic:ReturnType<typeof initSemanticSearch<Mail>>|undefined
+const syncSearchChips=initSearchChips(search,el('searchChips'),()=>boardFilterUsesOperators(!!semantic?.active()))
+installErrorGuard(text=>showToast(text))
+initWhatsNew()
 const dialog = el<HTMLDialogElement>('detail')
 const undoButton = el<HTMLButtonElement>('undo')
 const inboxButton=el<HTMLButtonElement>('loadInbox')
@@ -996,7 +1002,12 @@ function makeCard(mail:Mail,config:Record<string,unknown>,hint?:string,caseState
   const card=tag('button','')
   card.className='card';card.id='mail-'+mail.id;card.draggable=true
   card.ondragstart=e=>e.dataTransfer?.setData('application/x-mailboard-item',mail.id)
-  renderCardContent(card,mail,config,hint,caseStates,suggestion)
+  try{renderCardContent(card,mail,config,hint,caseStates,suggestion)}
+  catch(error){
+    // Eine Karte mit unlesbaren Daten darf das übrige Board nicht verhindern.
+    console.error(error)
+    card.classList.add('card-broken');card.replaceChildren('Karte konnte nicht angezeigt werden')
+  }
   card.onclick=()=>pick(mail.id)
   views.bindCard(card,mail.id)
   return card
@@ -1161,6 +1172,7 @@ function saveCurrentView() {
   render()
 }
 function render(keepReadingCard=false) {
+  syncSearchChips()
   syncSaveView()
   const restorePlace=views.rememberPlace(keepReadingCard)
   const archiveButton=el<HTMLButtonElement>('archiveDone')

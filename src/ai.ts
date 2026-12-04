@@ -1,3 +1,4 @@
+import { parseRuleLine, ruleTarget } from './rule-line'
 import { getLegacyConfig, getLegacyProfiles, getLegacyFile, updateConfig } from './data-settings'
 import type { Folder, Invoke } from './live'
 import { openTasks, type Task } from './tasks-taken'
@@ -138,17 +139,16 @@ function rules():unknown[] {
 function rule(mail:AiMail,folders:FolderInfo[]):Suggestion|undefined {
   return ruleForSender(mail.senderEmail||mail.sender,folders,rules())
 }
-function ruleForSender(address:string,folders:FolderInfo[],rulesList:unknown[]):Suggestion|undefined {
+/** Erste passende Absender-, dann Domain-Regel. Regeln ohne Wert treffen nie. */
+export function ruleForSender(address:string,folders:FolderInfo[],rulesList:unknown[]):Suggestion|undefined {
   const sender=address.trim().toLowerCase()
   if(!sender.includes('@'))return
   const domain=sender.split('@').pop()
   for(const kind of ['sender','domain']){
     for(const entry of rulesList){
       const r=object(entry)
-      const raw=String(r.match||'').trim().toLowerCase()
-      const k=raw.startsWith('sender:')?'sender':raw.startsWith('domain:')?'domain':raw.includes('@')?'sender':'domain'
-      const val=raw.replace(/^(sender:|domain:)/,'').trim().replace(/^@/,'')
-      if(k!==kind || val!==(k==='sender'?sender:domain))continue
+      const {kind:k,value:val}=ruleTarget(String(r.match||''))
+      if(!val || k!==kind || val!==(k==='sender'?sender:domain))continue
       const folder=folders.find(f=>f.key===r.folder)
       if(folder)return {folder:folder.key,reason:k==='sender'?'Absender-Regel':'Domain-Regel'}
     }
@@ -1662,9 +1662,9 @@ function renderLearning(container:HTMLElement,getTrainingFolders?:()=>Folder[],e
     if(!current(epoch))return
     try {
       const items=editor.value.split(/\r?\n/).filter(row=>row.trim()).map((line,i)=>{
-        const fields=line.split(/→|->/).map(s=>s.trim())
-        if(fields.length!==2 || !fields[0] || !allowed(fields[1]))throw Error('Regel in Zeile '+(i+1)+' prüfen.')
-        return {match:fields[0],folder:fields[1]}
+        const parsed=parseRuleLine(line,allowed)
+        if('error' in parsed)throw Error('Regel in Zeile '+(i+1)+': '+parsed.error)
+        return parsed
       })
       localStorage.setItem('outlook-kanban-ai-rules-v1',JSON.stringify({items}))
       status.textContent=items.length+' Regeln gespeichert.';refresh()

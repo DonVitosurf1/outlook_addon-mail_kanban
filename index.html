@@ -33,7 +33,7 @@
       <button type="button" id="navToggle" aria-controls="folders" aria-expanded="false">☰ Menü</button>
       <label class="search-box">
         <span class="search-icon" aria-hidden="true"></span>
-        <input id="search" type="search" placeholder="Mails durchsuchen …" aria-label="Mails durchsuchen (Strg+F)">
+        <input id="search" type="search" placeholder="Mails durchsuchen … (z. B. von:müller hat:anhang)" aria-label="Mails durchsuchen (Strg+F)">
         <button type="button" id="saveView" class="semantic-toggle" hidden>Sicht merken</button>
         <button type="button" id="semanticToggle" class="semantic-toggle" aria-pressed="false" aria-label="≈ Bedeutung: Suche nach Sinn statt Wörtern" title="Sucht nach Bedeutung statt nach Wörtern (lokale Einbettungen)" hidden>≈ Bedeutung</button>
         <kbd aria-hidden="true">Strg F</kbd>
@@ -53,11 +53,13 @@
             <button id="setupOpen">Einrichtung</button>
             <button id="dataSettings">Lokale Daten und Textbausteine</button>
             <button id="backDemo">Beispielpostfach öffnen</button>
+            <button id="whatsNew">Was ist neu</button>
             <button id="cockpit-help">Hilfe und Tastenkürzel</button>
           </div>
         </details>
       </div>
     </header>
+    <div id="searchChips" class="search-chips" role="toolbar" aria-label="Suchfilter" hidden></div>
 
     <div class="board-heading">
       <div class="board-title"><h1 id="title">Outlook-Postfach</h1><span id="mailContext" hidden>Outlook-Postfach</span><p id="summary" aria-live="polite"></p><button id="showIndividual" type="button" hidden>Alle einzeln anzeigen</button></div>
@@ -152,6 +154,11 @@
   <dialog id="settingsDialog" aria-labelledby="settingsTitle">
     <form method="dialog" class="dialog-tools"><button class="close" aria-label="Einstellungen schließen">×</button></form>
     <h2 id="settingsTitle">Outlook und lokale KI</h2><div id="aiSettings"></div>
+  </dialog>
+  <dialog id="whatsNewDialog" aria-labelledby="whatsNewTitle">
+    <h2 id="whatsNewTitle">Neu</h2>
+    <ul class="whats-new-list"></ul>
+    <form method="dialog" class="dialog-actions"><button class="primary">Verstanden</button></form>
   </dialog>
   <dialog id="palette" aria-labelledby="paletteTitle">
     <form method="dialog" class="dialog-tools"><button class="close" aria-label="Befehlspalette schließen">×</button></form>

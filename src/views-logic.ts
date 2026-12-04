@@ -60,8 +60,12 @@ export function matchesSplit(mail:ViewMail,split:Split,vips:string[],today=local
     default:return true
   }
 }
+/** Der Text, den die freie Suche durchsucht, klein geschrieben. */
+export function searchText(mail:ViewMail) {
+  return [mail.sender,mail.subject,mail.body,mail.folder,mail.folderPath||'',...mail.tags,...mail.attachments,mail.note||''].join(' ').toLocaleLowerCase('de')
+}
 export function matchesQuery(mail:ViewMail, query:string) {
-  const text=[mail.sender,mail.subject,mail.body,mail.folder,mail.folderPath||'',...mail.tags,...mail.attachments,mail.note||''].join(' ').toLocaleLowerCase('de')
+  const text=searchText(mail)
   return query.trim().toLocaleLowerCase('de').split(/\s+/).every(word=>text.includes(word))
 }
 function waitingDue(mail:ViewMail, days:number){
