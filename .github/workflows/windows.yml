@@ -54,10 +54,24 @@ jobs:
       - name: Outlook-Helfer, Desktop-App und ZIP
         run: npm run portable
 
+      - name: Eigenständiges Python-Paket und Browser-Abnahme mit simuliertem Outlook
+        shell: pwsh
+        run: |
+          node scripts/python-package.mjs --zip
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m venv "$env:RUNNER_TEMP\mailboard-browser-tests"
+          $python = "$env:RUNNER_TEMP\mailboard-browser-tests\Scripts\python.exe"
+          & $python -m pip install playwright
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:CHROMIUM = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          & $python tests/python-browser-smoke.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $python tests/python-cmd-smoke.py
+
       - uses: actions/upload-artifact@v5
         with:
           name: Mail-Board-Windows-x64
-          path: downloads/Mail-Board-Windows-x64.zip
+          path: downloads/Mail-Board-*.zip
           if-no-files-found: error
 
   release:
@@ -77,7 +91,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release delete aktuell --cleanup-tag --yes || true
-          gh release create aktuell Mail-Board-Windows-x64.zip \
+          gh release create aktuell Mail-Board-Windows-x64.zip Mail-Board-Python.zip \
             --target "${{ github.sha }}" \
             --title "Mail-Board (aktueller Stand)" \
-            --notes "Automatisch gebaut aus ${{ github.sha }}. ZIP entpacken und Mail-Board.exe starten."
+            --notes "Automatisch gebaut aus ${{ github.sha }}. Python-ZIP entpacken und Mail-Board.cmd starten. Das Windows-x64-Paket enthält zusätzlich die native App."

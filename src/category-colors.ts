@@ -46,7 +46,8 @@ export function colorSettings(mount:HTMLElement,board:LiveBoard|undefined,isLive
     sync.disabled=true
     try{
       const ids=inputs.map(s=>colors.findIndex(c=>c[0]===s.value))
-      publish(await board.json<Category[]>('outlook_sync_colors',{colors:ids}));render()
+      const save=()=>board.json<Category[]>('outlook_sync_colors',{colors:ids})
+      publish(await (document.documentElement.dataset.pythonBoard==='live'?board.writeBatch(save):save()));render()
       info.textContent='Statusfarben in Outlook gespeichert.'
     }catch(e){info.textContent=String(e)}
     finally{sync.disabled=false}

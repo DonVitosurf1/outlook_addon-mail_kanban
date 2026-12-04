@@ -68,11 +68,12 @@ export class LiveBoard {
   get latest() {const batch=this.batches.at(-1);return batch?(this.times.get(batch)||0):0}
   /** Beschriftung des obersten Undo-Stapels, falls bekannt. */
   get latestLabel() {const batch=this.batches.at(-1);return batch?this.labels.get(batch):undefined}
-  constructor(readonly invoke:Invoke, private readonly onFiled?:(delta:number, occurredAt:Date)=>void) {}
+  constructor(readonly invoke:Invoke, private readonly onFiled?:(delta:number, occurredAt:Date)=>void,
+    private readonly allowMove?:()=>boolean) {}
 
-  async writeBatch(action:()=>Promise<void>) {
-    await this.invoke('outlook_batch',{active:true})
-    try { await action() }
+  async writeBatch<T>(action:()=>Promise<T>):Promise<T> {
+    await this.invoke('outlook_batch',this.allowMove?{active:true,allowMove:this.allowMove()}:{active:true})
+    try { return await action() }
     finally { await this.invoke('outlook_batch',{active:false}) }
   }
   async json<T>(command:string, args?:Record<string,unknown>):Promise<T> {

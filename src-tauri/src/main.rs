@@ -17,15 +17,31 @@ fn outlook_prefix(prefix: String) -> Result<(), String> {
 }
 
 async fn run_helper(args: Vec<String>) -> Result<String, String> {
-    // Versuchsweg: dauerhaft laufender Python-Server statt einer EXE je Befehl.
-    if outlook_source::use_server() {
-        return tauri::async_runtime::spawn_blocking(move || {
+    run_helper_with_source(args, false).await
+}
+
+async fn run_helper_with_source(args: Vec<String>, with_source: bool) -> Result<String, String> {
+    // Daten und Quelle aus derselben Routenentscheidung, auch bei parallelem Serverausfall.
+    let (source, rows) = if outlook_source::use_server() {
+        let source = if outlook_source::demo_mode() { "server-demo" } else { "python" };
+        let rows = tauri::async_runtime::spawn_blocking(move || {
             let _write_guard = desktop::WriteGuard::for_command(args.first())?;
             outlook_source::call(args)
         })
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())??;
+        (source, rows)
+    } else {
+        ("helper", run_native_helper(args).await?)
+    };
+    if with_source {
+        Ok(format!(r#"{{"source":"{source}","rows":{rows}}}"#))
+    } else {
+        Ok(rows)
     }
+}
+
+async fn run_native_helper(args: Vec<String>) -> Result<String, String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -81,15 +97,16 @@ async fn outlook_folder(
     inbox_days: u32,
     done_days: u32,
     limit: u32,
+    with_source: Option<bool>,
 ) -> Result<String, String> {
     validate_id(&folder)?;
-    run_helper(vec![
+    run_helper_with_source(vec![
         "--folder".into(),
         folder,
         inbox_days.to_string(),
         done_days.to_string(),
         limit.to_string(),
-    ])
+    ], with_source.unwrap_or(false))
     .await
 }
 
@@ -247,17 +264,18 @@ async fn outlook_board(
     inbox_days: u32,
     done_days: u32,
     limit: u32,
+    with_source: Option<bool>,
 ) -> Result<String, String> {
     for id in &folders {
         validate_id(id)?;
     }
-    run_helper(vec![
+    run_helper_with_source(vec![
         "--board".into(),
         serde_json::to_string(&folders).map_err(|e| e.to_string())?,
         inbox_days.to_string(),
         done_days.to_string(),
         limit.to_string(),
-    ])
+    ], with_source.unwrap_or(false))
     .await
 }
 

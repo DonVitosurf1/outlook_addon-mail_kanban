@@ -34,6 +34,7 @@ Nur die Befehle für die Hauptansicht, damit das Board mit echten Daten erschein
 - `--board <ordner-json> …` – Posteingang plus gewählte Ordner
 - `--folder <id> …` – ein einzelner Ordner
 - `--ping` – Bereitschaftsprüfung
+- `--source` – gewählte Quelle (`outlook` oder `demo`), die der Client beim Start prüft
 
 Alle anderen Befehle (Verschieben, Entwürfe, Status, KI-Daten …) liefern bewusst einen
 klaren Fehler. Für den vollen Umfang müsste die restliche COM-Logik aus
@@ -43,10 +44,8 @@ klaren Fehler. Für den vollen Umfang müsste die restliche COM-Logik aus
 
 Der Server ist **standardmäßig aus**; die erprobte `Mail-Board-Outlook.exe` bleibt die Vorgabe.
 
-**Am einfachsten:** im entpackten Ordner `Mail-Board-mit-Server.cmd` doppelklicken. Das Skript
-schaltet den Server ein, sucht ein passendes Python (zuerst die venv der alten Python-App),
-weist bei fehlendem `pywin32` darauf hin und startet die App. Mit `Mail-Board-mit-Server.cmd demo`
-läuft es mit Beispieldaten. Zum Zurückschalten einfach wieder `Mail-Board.exe` direkt starten.
+Die CMD-Starter öffnen inzwischen das eigenständige [Python-Browserboard](../python-board/README.md).
+Die folgenden Variablen gelten für den optionalen Pipe-Server der Tauri-App.
 
 Von Hand lässt es sich über diese Variablen steuern (vor dem Start von `Mail-Board.exe` setzen):
 
@@ -72,7 +71,11 @@ Startet der Server im Echtbetrieb nicht (Python fehlt, Skript fehlt), fällt die
 und schreibt den Grund ins Protokoll. Dasselbe gilt, wenn der Server später abstürzt oder bei
 einem Befehl das Zeitlimit überschreitet: Dann gilt er als tot und die App nutzt wieder den Helfer.
 
-Beim Start mit `Mail-Board-mit-Server.cmd demo` bleiben alle Postfachbefehle an den Demo-Server
+Unten in der Seitenleiste steht, wer die angezeigten Karten geliefert hat: C#-Helfer,
+Python-Server mit klassischem Outlook oder Python-Server mit Beispielpostfach. Ein Live-Start
+ohne pywin32 schlägt fehl. Beispieldaten liefert der Server ausschließlich bei explizitem Demostart.
+
+Bei gesetztem `MAILBOARD_OUTLOOK_SERVER` und `MAILBOARD_SERVER_DEMO` bleiben alle Postfachbefehle an den Demo-Server
 gebunden. Bei einem Ausfall meldet das Board einen Fehler. Für einen neuen Versuch die App
 schließen und denselben Demo-Starter erneut ausführen. Das separate Outlook-Testfenster ist
 in diesem Modus gesperrt.

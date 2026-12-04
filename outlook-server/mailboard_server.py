@@ -313,6 +313,8 @@ def handle(backend, args):
 
     if command == "--ping":
         return json.dumps("pong")
+    if command == "--source":
+        return json.dumps(backend.name)
 
     if command == "--sleep":
         # Nur zum Prüfen des Timeout-Pfads: wartet die angegebenen Millisekunden.
@@ -353,13 +355,7 @@ def pick_backend(force_demo: bool):
     if force_demo:
         log("Demo-Quelle erzwungen (--demo).")
         return DemoBackend()
-    try:
-        backend = OutlookBackend()
-        log("Outlook-Quelle bereit (pywin32 gefunden).")
-        return backend
-    except Exception as exc:
-        log(f"Kein Outlook/pywin32 ({exc}) – Demo-Quelle.")
-        return DemoBackend()
+    return OutlookBackend()
 
 
 def main(argv):
@@ -370,7 +366,10 @@ def main(argv):
             stream.reconfigure(encoding="utf-8", newline="\n")
         except (AttributeError, ValueError):
             pass
-    backend = pick_backend("--demo" in argv)
+    try:
+        backend = pick_backend("--demo" in argv)
+    except Exception as exc:
+        sys.exit(f"Outlook-Quelle konnte nicht initialisiert werden: {exc}")
     # stdout strikt den Antworten vorbehalten; eine Bereitschaftszeile geht auf stderr.
     log(f"bereit, Quelle={backend.name}")
     for line in sys.stdin:

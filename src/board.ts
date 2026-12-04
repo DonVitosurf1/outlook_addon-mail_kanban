@@ -52,7 +52,8 @@ const undoButton = el<HTMLButtonElement>('undo')
 const inboxButton=el<HTMLButtonElement>('loadInbox')
 const back=el<HTMLButtonElement>('backDemo')
 const core=window.__TAURI__?.core
-const service=core && new LiveBoard((command,args)=>core.invoke(command,args),(delta,occurredAt)=>recordWeekly(true,'filed',delta,occurredAt))
+const pythonBoard=document.documentElement.dataset.pythonBoard
+const service=core && new LiveBoard((command,args)=>core.invoke(command,args),(delta,occurredAt)=>recordWeekly(true,'filed',delta,occurredAt),pythonBoard==='live'?mayMove:undefined)
 function mayMove(){return getLegacyConfig().allow_move===true}
 const storageKey='outlook-kanban-demo-positions-v1'
 let demoSteps=0
@@ -61,6 +62,14 @@ let demoMails:Mail[]=[]
 let mails:Mail[]=[]
 let folders:Folder[]=[]
 type Mailbox='outlook'|'demo'|'offline'
+const transportLabels={
+  helper:'Klassisches Outlook · C#-Helfer',
+  python:'Klassisches Outlook · Python-Server',
+  'server-demo':'Beispielpostfach · Python-Server',
+}
+type Transport=keyof typeof transportLabels
+type BoardRead={source?:Transport;rows:Mail[]}
+let activeTransport:Transport|undefined
 let mailbox:Mailbox='offline'
 const isLive=()=>mailbox==='outlook'
 const hasMailbox=()=>mailbox!=='offline'
@@ -154,18 +163,24 @@ function hydrate(rows:Mail[],items:Folder[]){
   const paths=new Map(items.map(f=>[f.id,f.path||f.name]))
   for(const mail of rows){mail.folderPath=paths.get(mail.folderId||'')||mail.folder;restoreAnalysis(mail)}
 }
-function sourceUpdated(rows:Mail[],source:Mailbox,items:Folder[],key:string) {
+function showSource(source:Mailbox,transport?:Transport) {
+  activeTransport=transport
+  document.querySelector<HTMLElement>('.foot')!.textContent=transport?transportLabels[transport]:
+    source==='outlook'?'Klassisches Outlook':source==='demo'?'Beispielpostfach':'Kein Postfach verbunden'
+}
+function sourceUpdated(rows:Mail[],source:Mailbox,items:Folder[],key:string,transport?:Transport) {
   const outlook=source==='outlook'
+  const sample=source==='demo'||transport==='server-demo'
   if(source!==mailbox)search.value=''
   // Eine Rückmeldung mit Rückgängig gehört zum bisherigen Postfach.
   if(source!==mailbox)hideToast()
   if(dialog.open)dialog.close()
   suggestionVersion++
   mailbox=source;mails=rows;folders=items;scope=key;selected=undefined
-  useSampleSettings(source==='demo')
-  useSamplePlanning(source==='demo')
-  useSampleFeedback(source==='demo')
-  setAiLive(outlook,source)
+  useSampleSettings(sample)
+  useSamplePlanning(sample)
+  useSampleFeedback(sample)
+  setAiLive(outlook&&!sample,sample?'demo':source)
   bindProjectBoard(outlook?service:undefined)
   if(outlook)hydrate(rows,items)
   views.resetSelection()
@@ -173,7 +188,7 @@ function sourceUpdated(rows:Mail[],source:Mailbox,items:Folder[],key:string) {
   inboxButton.textContent=outlook?'Aktualisieren':(source==='demo'?'Zu Outlook wechseln':'Erneut verbinden')
   el('connectOutlook').hidden=source!=='offline'||!service
   el('openSettings').hidden=el('dataSettings').hidden=source==='demo'
-  document.querySelector<HTMLElement>('.foot')!.textContent=outlook?'Klassisches Outlook':source==='demo'?'Beispielpostfach':'Kein Postfach verbunden'
+  showSource(source,transport)
   fillOptions(el('folder'),folders.map(f=>({id:f.id,label:f.path||f.name})))
   render()
   if(outlook)void queueAnalyses()
@@ -189,16 +204,20 @@ function learnerFolders() {
   if(!isLive())return mailbox==='demo'?demoFolders:[]
   return boardFolders(folders,getLearningScope()??getBoardScope())
 }
-function readRows(key:string,list:Folder[]) {
-  if(key==='__backlog')return service!.json<Mail[]>('outlook_backlog')
-  if(key)return service!.json<Mail[]>('outlook_folder',{folder:key,...readLimits()})
-  return service!.json<Mail[]>('outlook_board',{folders:boardFolders(list,getBoardScope()).map(f=>f.id),...readLimits()})
+async function readRows(key:string,list:Folder[]):Promise<BoardRead> {
+  const command=key==='__backlog'?'outlook_backlog':key?'outlook_folder':'outlook_board'
+  const args=key==='__backlog'?{}:key?{folder:key,...readLimits()}:
+    {folders:boardFolders(list,getBoardScope()).map(f=>f.id),...readLimits()}
+  const result=await service!.json<BoardRead|Mail[]>(command,{...args,withSource:true})
+  if(Array.isArray(result))return {rows:result} // Ältere Brücken liefern nur die Karten.
+  if(!result?.source||!Object.hasOwn(transportLabels,result.source)||!Array.isArray(result.rows))
+    throw new Error('Das Board konnte die Mailliste und ihre Quelle nicht bestimmen.')
+  return result
 }
 async function refresh(key=scope) {
   if(!service)return
-  const rows=await readRows(key,folders)
-  if(!Array.isArray(rows))throw new Error('Outlook lieferte keine Mailliste.')
-  sourceUpdated(rows,'outlook',folders,key)
+  const {rows,source}=await readRows(key,folders)
+  sourceUpdated(rows,'outlook',folders,key,source)
 }
 // Unabhängig von busy/connection: Das Testfenster hilft gerade dann, wenn eine Verbindung hängt.
 async function openOutlookTest() {
@@ -232,9 +251,9 @@ async function connect(startOutlook=false) {
       const list=await service.json<Folder[]>('outlook_folders')
       if(connection!==request)return
       const key=list.some(f=>f.id===previousScope)?previousScope:''
-      const rows=await readRows(key,list)
+      const {rows,source}=await readRows(key,list)
       if(connection!==request)return
-      sourceUpdated(rows,'outlook',list,key)
+      sourceUpdated(rows,'outlook',list,key,source)
       const note=omittedFolderNote(list)
       notify(mails.length+' Mails geladen.'+(note?' '+note:''))
     }catch(error){
@@ -811,7 +830,7 @@ function render() {
   calendarView?.refresh()
   views.sync(mails)
   const visible=views.filter(mails.filter(m=>(isLive()||!scope||m.folder===scope)&&(semantic?.active()?semantic.matches(m,x=>matchesQuery(x,search.value)):matchesQuery(m,search.value))))
-  el('title').textContent=!hasMailbox()?'Outlook-Postfach':isLive()?'Outlook · '+(scope==='__backlog'?'Aufräumen':folders.find(f=>f.id===scope)?.name||'Alle Mails'):scope||'Alle Mails'
+  el('title').textContent=!hasMailbox()?'Outlook-Postfach':isLive()?(activeTransport==='server-demo'?'Beispielpostfach · ':'Outlook · ')+(scope==='__backlog'?'Aufräumen':folders.find(f=>f.id===scope)?.name||'Alle Mails'):scope||'Alle Mails'
   semantic?.sync()
   el('summary').textContent=!hasMailbox()?'':visible.length+' von '+mails.length+' Mails'+(semantic?.hint()?' · '+semantic.hint():'')
   const board=el('board');board.replaceChildren()
@@ -842,7 +861,11 @@ async function openOriginal(mail:Mail) {
 async function draft(mail:Mail,mode:string,text:string) {
   if(!isLive()){notify('Für einen Outlook-Entwurf zuerst Outlook-Mails laden.');return false}
   let opened=false
-  await exclusive(async()=>{await service!.invoke('outlook_draft',{id:mail.id,folder:mail.folderId,mode,text});opened=true;notify('Entwurf in Outlook geöffnet.')})
+  await exclusive(async()=>{
+    const open=()=>service!.invoke('outlook_draft',{id:mail.id,folder:mail.folderId,mode,text})
+    if(pythonBoard==='live')await service!.writeBatch(open);else await open()
+    opened=true;notify('Entwurf in Outlook geöffnet.')
+  })
   return opened
 }
 async function reloadFolders() {
@@ -1076,7 +1099,7 @@ async function start() {
     el('openOriginal').onclick=()=>{if(isLive()&&selected)void openOriginal(selected)}
     el('connectOutlook').onclick=()=>void connect(true)
     const outlookTest=el<HTMLButtonElement>('outlookTest')
-    outlookTest.hidden=false
+    outlookTest.hidden=!!pythonBoard
     outlookTest.onclick=()=>void openOutlookTest()
     for(const button of document.querySelectorAll<HTMLButtonElement>('button[data-draft]'))
       button.onclick=()=>{if(selected)void draft(selected,button.dataset.draft!,el<HTMLSelectElement>('draftSnippet').value)}
@@ -1095,10 +1118,16 @@ async function start() {
     const stillCurrent=()=>!unavailable() && previous===mails && key===scope && items===folders && version===mutationVersion
     polling=true
     try{
-      const rows=await readRows(key,items)
+      const {rows,source}=await readRows(key,items)
       // The user can keep navigating and working while COM reads. Prefer their new state.
       if(!stillCurrent())return
-      if(!Array.isArray(rows))throw new Error('Outlook lieferte keine Mailliste.')
+      if(source!==activeTransport){
+        if(source==='server-demo'||activeTransport==='server-demo'){
+          sourceUpdated(rows,'outlook',items,key,source)
+          return
+        }
+        showSource('outlook',source)
+      }
       hydrate(rows,items);mails=rows
       render();void queueAnalyses();void correspondence.refresh()
     }catch(error){
@@ -1117,6 +1146,7 @@ async function start() {
   })
   sourceUpdated([],'offline',[],'')
   if(service)await connect()
-  else notify('Für das Outlook-Postfach Mail-Board.exe unter Windows öffnen.')
+  else if(pythonBoard==='demo'){sourceUpdated(demoMails,'demo',demoFolders,'');inboxButton.hidden=true}
+  else notify('Für das Outlook-Postfach Mail-Board.cmd unter Windows öffnen.')
 }
 start().catch(e=>notify('Das Board konnte nicht starten: '+errorText(e)))

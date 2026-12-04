@@ -32,7 +32,7 @@ pub struct Client {
 }
 
 impl Client {
-    /// Startet `python <script> [--demo]`, prüft mit `--ping` die Bereitschaft.
+    /// Startet `python <script> [--demo]` und prüft die gewählte Datenquelle.
     /// `timeout` ist die Höchstwartezeit je Befehl.
     pub fn start(
         python: &str,
@@ -90,9 +90,10 @@ impl Client {
         // Bereitschaft darf länger dauern als ein normaler Befehl: der erste Aufruf
         // schließt den Python-Kaltstart ein (Interpreter hochfahren, Importe).
         let ready_timeout = timeout.max(Duration::from_secs(20));
-        match client.call_inner(vec!["--ping".into()], ready_timeout) {
-            Ok(out) if out == "\"pong\"" => Ok(client),
-            Ok(other) => Err(format!("Unerwartete Antwort auf --ping: {other}")),
+        let expected = if demo { "\"demo\"" } else { "\"outlook\"" };
+        match client.call_inner(vec!["--source".into()], ready_timeout) {
+            Ok(out) if out == expected => Ok(client),
+            Ok(other) => Err(format!("Unerwartete Outlook-Quelle: {other}")),
             Err(err) => Err(format!("Python-Server antwortet nicht: {err}")),
         }
     }

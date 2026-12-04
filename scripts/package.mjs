@@ -1,10 +1,11 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { zipSync, unzipSync } from 'fflate'
+import { pythonFiles } from './python-package.mjs'
 
 const release=process.argv[2]||'src-tauri/target/release'
 const { version }=JSON.parse(await readFile('package.json','utf8'))
-const files={}
+const files=await pythonFiles()
 for(const [source,name] of [['mail-board.exe','Mail-Board.exe'],['Mail-Board-Outlook.exe','Mail-Board-Outlook.exe']])
   files[name]=new Uint8Array(await readFile(join(release,source)))
 // MSVC links the WebView2 loader statically. GNU builds ship its runtime DLL.
@@ -15,7 +16,7 @@ files['Start.txt']=new TextEncoder().encode([
   `Mail-Board ${version} für klassisches Outlook`,
   '',
   '1. Alle Dateien aus dem ZIP in denselben Ordner entpacken.',
-  '2. Mail-Board.exe starten. Die App lädt automatisch die Mails aus dem eingerichteten klassischen Outlook-Profil.',
+  '2. Mail-Board.cmd startet das Browserboard über Python. Hinweise zur lokalen Einrichtung stehen in python-board/README.md. Für die native Desktop-App Mail-Board.exe starten.',
   '3. Bei einem Verbindungsfehler bleibt das Board leer. Klassisches Outlook mit dem eigenen Profil öffnen, offene Outlook-Dialoge schließen und im Board erneut verbinden.',
   'Zum Ausprobieren ohne Postfach: Werkzeuge → Beispielpostfach öffnen.',
   '',
@@ -27,7 +28,6 @@ files['Windows-Pruefliste.md']=new Uint8Array(await readFile('docs/WINDOWS-ABNAH
 // Versuchsweiser Outlook-Hintergrundserver. Liegt neben der EXE unter outlook-server/
 // und wird nur mit gesetztem MAILBOARD_OUTLOOK_SERVER genutzt (siehe outlook-server/README.md).
 files['outlook-server/mailboard_server.py']=new Uint8Array(await readFile('outlook-server/mailboard_server.py'))
-files['Mail-Board-mit-Server.cmd']=new Uint8Array(await readFile('Mail-Board-mit-Server.cmd'))
 const archive=zipSync(files,{level:6})
 const unpacked=unzipSync(archive)
 for(const [key,bytes] of Object.entries(files))

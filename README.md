@@ -19,6 +19,10 @@ Mail-Board ist eine eigenständige Windows-App für das tägliche Sichten, Nachv
 
 ## Unter Windows ausprobieren
 
+**Start über Python und CMD:** Im entpackten Python-Paket `Mail-Board.cmd` öffnen. Das Board läuft im Browser und greift über Python auf klassisches Outlook zu. Für eine Probe mit Beispieldaten `Mail-Board.cmd demo` verwenden. Aus dem Quellcode erzeugt `npm run python:zip` das vollständige Paket. [Einrichtung und Abnahme](python-board/README.md)
+
+**Für den nativen Desktop-Start:**
+
 1. [Windows-x64-ZIP herunterladen](https://github.com/DonVitosurf1/outlook_addon-mail_kanban/releases/latest/download/Mail-Board-Windows-x64.zip) und den **gesamten Inhalt** in einen beschreibbaren Ordner entpacken. GitHub baut das Paket bei jedem Push und jedem Pull Request automatisch. Ein Push auf `main` ersetzt das Release „aktuell“, der Download-Link zeigt also immer auf diesen Stand. App und Outlook-Helfer passen darin immer zusammen.
 2. **Mail-Board.exe** starten. Die App verbindet sich beim Start automatisch mit dem eingerichteten Profil in **klassischem Outlook für Windows**. Der mitgelieferte Outlook-Helfer muss neben der EXE liegen.
 3. Falls die Verbindung fehlschlägt, zeigt das leere Board den Grund an. Klassisches Outlook mit dem gewünschten Profil öffnen, eventuelle Outlook-Dialoge schließen und die Verbindung im Board erneut versuchen.

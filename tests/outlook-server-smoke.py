@@ -18,6 +18,13 @@ CARD_KEYS = {"id", "storeId", "folderId", "folder", "subject", "sender", "sender
 
 
 def main():
+    # Ohne Site-Packages fehlt pywin32 auch auf Rechnern mit eingerichtetem Outlook.
+    live = subprocess.run([sys.executable, "-I", "-S", str(SERVER)],
+                          input='{"id":1,"args":["--inbox"]}\n', capture_output=True,
+                          text=True, encoding="utf-8", timeout=10)
+    assert live.returncode != 0 and not live.stdout, "Live-Start hat Beispieldaten geliefert"
+    assert "Outlook" in live.stderr, live.stderr
+    check_unavailable_profile()
     proc = subprocess.Popen(
         [sys.executable, str(SERVER), "--demo"],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -29,6 +36,28 @@ def main():
         proc.stdin.close()
         proc.wait(timeout=5)
     print("OK – Protokoll, Ordner, Karten und Fehlerfälle des Hintergrundservers.")
+
+
+def check_unavailable_profile():
+    # COM-Module sind vorhanden, aber das Outlook-Profil lässt sich nicht öffnen.
+    bootstrap = """
+import runpy, sys
+from unittest.mock import Mock
+sys.modules['pythoncom'] = Mock()
+win32com = Mock()
+win32com.client.Dispatch.side_effect = RuntimeError('Testprofil nicht verfügbar')
+sys.modules['win32com'] = win32com
+sys.modules['win32com.client'] = win32com.client
+runpy.run_path(sys.argv[1], run_name='__main__')
+"""
+    commands = ["--source", "--folders", "--source"]
+    requests = "".join(json.dumps({"id": i, "args": [cmd]}) + "\n" for i, cmd in enumerate(commands))
+    result = subprocess.run([sys.executable, "-I", "-S", "-c", bootstrap, str(SERVER)],
+                            input=requests, capture_output=True, text=True, encoding="utf-8",
+                            timeout=10, check=True)
+    before, folders, after = map(json.loads, result.stdout.splitlines())
+    assert json.loads(ok_out(before)) == json.loads(ok_out(after)) == "outlook"
+    assert not folders["ok"] and "Testprofil" in folders["err"], folders
 
 
 def call(proc, req_id, args):
@@ -46,6 +75,7 @@ def checks(proc):
 
     # Antwort trägt die Anfrage-ID zurück (Zuordnung bei paralleler Nutzung)
     assert call(proc, 7, ["--ping"])["id"] == 7
+    assert json.loads(ok_out(call(proc, 10, ["--source"]))) == "demo"
 
     # Ordner: richtige Form, genau ein Posteingang
     folders = json.loads(ok_out(call(proc, 2, ["--folders"])))

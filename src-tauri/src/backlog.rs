@@ -2,8 +2,8 @@
 /// sonst eine Seite `{cards, next}` mit höchstens `limit` Mails nach dem Fortsetzungspunkt `cursor` der vorigen Seite
 /// (seitenweises Lesen in der Einrichtung, E7). `next` ist am Ende des Posteingangs `null`.
 #[tauri::command]
-pub async fn outlook_backlog(limit: Option<u32>, cursor: Option<String>) -> Result<String, String> {
-    crate::run_helper(backlog_args(limit, cursor)?).await
+pub async fn outlook_backlog(limit: Option<u32>, cursor: Option<String>, with_source: Option<bool>) -> Result<String, String> {
+    crate::run_helper_with_source(backlog_args(limit, cursor)?, with_source.unwrap_or(false)).await
 }
 
 /// Fortsetzungspunkt des Helfers: Empfangszeit in Ticks, `|`, EntryID (hexadezimal).

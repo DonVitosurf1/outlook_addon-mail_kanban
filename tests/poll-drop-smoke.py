@@ -1,4 +1,5 @@
 """Regressionstest für Hintergrundlesen, Kartenfokus und den kombinierten Ordner-/Status-Drop."""
+import os
 import re
 import shutil
 from functools import partial
@@ -26,12 +27,14 @@ let rows=[make('aa','01','Offen',false),make('ab','01','Offen',false),make('bb',
 window.addIncoming=id=>rows.push(make(id,'01','Offen'))
 window.writes=[]
 window.reads=0
+window.transport='python'
 let seq=0
 window.__TAURI__={core:{invoke:async(name,args={})=>{
   if(name==='outlook_folders')return JSON.stringify(folders)
   if(name==='outlook_board'){
     reads++
-    const snapshot=JSON.stringify(rows.filter(row=>row.folderId==='01'||row.hasStatus))
+    const cards=rows.filter(row=>row.folderId==='01'||row.hasStatus)
+    const snapshot=JSON.stringify(args.withSource?{rows:cards,source:window.transport}:cards)
     if(window.holdRead){
       window.holdRead=false
       await new Promise(resolve=>window.resumeRead=resolve)
@@ -75,7 +78,7 @@ def drop(page, card, folder):
 
 try:
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM") or shutil.which("chromium"))
         page = browser.new_page(viewport={"width": 960, "height": 620})
         page.add_init_script("localStorage.setItem('board.layout.intro','1')")
         page.clock.install()
@@ -84,12 +87,14 @@ try:
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(f"http://127.0.0.1:{server.server_port}/")
         expect(page.locator("#mail-aa")).to_be_attached()
+        expect(page.locator(".foot")).to_have_text("Klassisches Outlook · Python-Server")
         search = page.locator("#search")
         search.fill("Projekt")
         search.evaluate("(node)=>node.setSelectionRange(2,4)")
-        page.evaluate("addIncoming('ac')")
+        page.evaluate("transport='helper';addIncoming('ac')")
         page.clock.fast_forward(5100)
         expect(page.locator("#mail-ac")).to_be_attached()
+        expect(page.locator(".foot")).to_have_text("Klassisches Outlook · C#-Helfer")
         expect(search).to_be_focused()
         assert search.evaluate("n=>[n.value,n.selectionStart,n.selectionEnd]") == ["Projekt",2,4]
 
