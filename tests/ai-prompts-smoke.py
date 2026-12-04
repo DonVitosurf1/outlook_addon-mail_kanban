@@ -48,6 +48,10 @@ def run(case: dict, metadata: dict) -> dict:
 def main() -> None:
     fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
     update = "--update" in sys.argv
+    manual = next(c for c in fixture["faelle"] if c["befehl"] == "reply")
+    order = {**manual, "args": {**manual["args"], "instruction": "Donnerstag anbieten"}}
+    payload = run(order, fixture["metadata"])
+    assert json.loads(payload["messages"][1]["content"]).get("schreibauftrag") == "Donnerstag anbieten"
     for case in fixture["faelle"]:
         payload = run(case, fixture["metadata"])
         actual = {key: payload[key] for key in COMPARED if key in payload}

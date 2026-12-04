@@ -3,9 +3,9 @@ import {embeddingId, embeddingIndex, embeddingsEnabled, type AiMail} from './ai'
 import {selectRelevant} from './views-logic'
 
 type SearchMail = AiMail & {id:string}
-type Options = {mails():readonly SearchMail[];render():void;input:HTMLInputElement;toggle:HTMLButtonElement}
+type Options<T extends SearchMail> = {mails():readonly T[];word(mail:T,query:string):boolean;render():void;input:HTMLInputElement;toggle:HTMLButtonElement}
 
-export function initSemanticSearch(options:Options){
+export function initSemanticSearch<T extends SearchMail>(options:Options<T>){
   const {input,toggle}=options
   let queued=false, on=false, failed=false, version=0, timer=0, scores:ReadonlyMap<string,number>|undefined, scoredQuery=''
   const idOf=new WeakMap<object,string>()
@@ -48,14 +48,13 @@ export function initSemanticSearch(options:Options){
   }
   const fresh=()=>searching()&&!!scores&&scoredQuery===query()
   /** Mails mit Treffern (Wortsuche, solange noch kein Ergebnis zur Eingabe da ist). */
-  function matches<T extends SearchMail>(mail:T,word:(mail:T)=>boolean){
-    if(!fresh())return word(mail)
-    return scores!.has(contentId(mail))
+  function matches(mail:T){
+    return options.word(mail,query()) || (fresh() && scores!.has(contentId(mail)))
   }
   /** id der Mail → Ähnlichkeit, nur während die Bedeutungssuche mit Ergebnis aktiv ist. */
   function relevance():ReadonlyMap<string,number>|undefined{
     if(!fresh())return
-    return new Map(options.mails().flatMap(m=>{const s=scores!.get(contentId(m));return s===undefined?[]:[[m.id,s] as [string,number]]}))
+    return new Map(options.mails().flatMap(m=>{const s=options.word(m,query())?Infinity:scores!.get(contentId(m));return s===undefined?[]:[[m.id,s] as [string,number]]}))
   }
   /** Hinweis für die Zusammenfassung, solange nicht alle Mails eingebettet sind. */
   function hint(){

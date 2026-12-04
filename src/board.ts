@@ -64,7 +64,7 @@ function demoExtras(id:string):Partial<Mail>{
 const demoFolders:Folder[] = [...new Set(['Posteingang','Organisation','Pipettenspitzen',...demo.map(m=>m.folder)])].map(name=>({id:name,name,path:name}))
 const el = <T extends HTMLElement>(id:string) => document.getElementById(id) as T
 const search = el<HTMLInputElement>('search')
-let semantic:ReturnType<typeof initSemanticSearch>|undefined
+let semantic:ReturnType<typeof initSemanticSearch<Mail>>|undefined
 const dialog = el<HTMLDialogElement>('detail')
 const undoButton = el<HTMLButtonElement>('undo')
 const inboxButton=el<HTMLButtonElement>('loadInbox')
@@ -955,7 +955,7 @@ function render() {
   caseSuggest?.refresh()
   calendarView?.refresh()
   views.sync(mails)
-  const visible=views.filter(mails.filter(m=>(isLive()||!scope||m.folder===scope)&&(semantic?.active()?semantic.matches(m,x=>matchesQuery(x,search.value)):matchesQuery(m,search.value))))
+  const visible=views.filter(mails.filter(m=>(isLive()||!scope||m.folder===scope)&&(semantic?.active()?semantic.matches(m):matchesQuery(m,search.value))))
   el('title').textContent=!hasMailbox()?'Outlook-Postfach':isLive()?(activeTransport==='server-demo'?'Beispielpostfach · ':'Outlook · ')+(scope==='__backlog'?'Aufräumen':folders.find(f=>f.id===scope)?.name||'Alle Mails'):scope||'Alle Mails'
   semantic?.sync()
   el('summary').textContent=!hasMailbox()?'':views.summary(visible.length,mails.length,search.value,scope==='__backlog'?'Aufräumen':folders.find(f=>f.id===scope)?.name||scope)+(semantic?.hint()?' · '+semantic.hint():'')
@@ -1232,12 +1232,11 @@ async function start() {
   // Bei großen Postfächern kostet jedes Neuzeichnen spürbar; dort wartet die Suche kurz auf das Tippende.
   let searchTimer=0
   search.oninput=()=>{
-    if(semantic?.active())return
     clearTimeout(searchTimer)
     if(mails.length<1000)render()
-    else searchTimer=window.setTimeout(()=>{if(!semantic?.active())render()},180)
+    else searchTimer=window.setTimeout(render,180)
   }
-  semantic=initSemanticSearch({mails:()=>mails,render,input:search,toggle:el<HTMLButtonElement>('semanticToggle')})
+  semantic=initSemanticSearch({mails:()=>mails,word:matchesQuery,render,input:search,toggle:el<HTMLButtonElement>('semanticToggle')})
   views.setRelevance(()=>semantic?.relevance())
   undoButton.onclick=()=>void undo()
   back.onclick=()=>{if(busy)return;connection=undefined;sourceUpdated(demoMails,'demo',demoFolders,'');notify('')}

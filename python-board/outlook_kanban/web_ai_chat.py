@@ -280,10 +280,14 @@ def _reply_context(args):
     style = _optional_text(args, "style") or ""
     examples = _field(args, "examples", (list, type(None)), None) or []
     examples = [_subject_body(value, "examples", "") for value in examples]
-    return {"absender": mail["sender"][:180], "betreff": mail["subject"][:450], "nachricht": mail["body"][:3000],
+    context = {"absender": mail["sender"][:180], "betreff": mail["subject"][:450], "nachricht": mail["body"][:3000],
             "verlauf": list(islice(_conversation(mail["earlier"]), 3)),
             "projektkontext": profile[:1500], "stil": style[:800],
             "beispiele": [{"betreff": subject[:200], "text": body[:600]} for subject, body in examples[:2]]}
+    instruction = (_optional_text(args, "instruction") or "").strip()
+    if instruction:
+        context["schreibauftrag"] = instruction[:1200]
+    return context
 
 
 def _final_answer(data):
@@ -448,7 +452,13 @@ def _mail_action(client, model, args):
     return {"findings": findings}
 
 
+def _case_question(client, model, args):
+    context = {"question": _field(args, "question"), "sources": _field(args, "sources", list)}
+    return _ask(client, model, "case_question", context, "Ungültige Antwort auf die Vorgangsfrage.")
+
+
 _CHAT = {
+    "ai_case_question": _case_question,
     "ai_mail_action": _mail_action,
     "ai_analyze": _analyze,
     "ai_choose": _choose,

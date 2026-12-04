@@ -7,6 +7,11 @@ use std::sync::{Mutex, OnceLock};
 use tauri::Manager;
 
 #[tauri::command]
+pub async fn ai_case_question(url: String, model: String, question: String, sources: Vec<serde_json::Value>) -> Result<serde_json::Value, String> {
+    Ollama::new(&url)?.with_shared_verification().case_question(&model, &question, &sources).await
+}
+
+#[tauri::command]
 pub async fn ai_mail_action(url: String, model: String, action: String, source: String, instruction: String) -> Result<serde_json::Value, String> {
     Ollama::new(&url)?.with_shared_verification().mail_action(&model, &action, &source, &instruction).await
 }
@@ -189,6 +194,7 @@ pub async fn ai_reply(
     profile: String,
     style: Option<String>,
     examples: Option<Vec<ReplyExample>>,
+    instruction: Option<String>,
 ) -> Result<String, String> {
     Ollama::new(&url)?.with_shared_verification()
         .reply(
@@ -197,6 +203,7 @@ pub async fn ai_reply(
             &profile,
             style.as_deref().unwrap_or(""),
             examples.as_deref().unwrap_or(&[]),
+            instruction.as_deref().unwrap_or(""),
         )
         .await
 }
@@ -224,6 +231,7 @@ pub async fn ai_reply_start(
     profile: String,
     style: Option<String>,
     examples: Option<Vec<ReplyExample>>,
+    instruction: Option<String>,
 ) -> Result<String, String> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let client = Ollama::new(&url)?.with_shared_verification();
@@ -241,7 +249,7 @@ pub async fn ai_reply_start(
         let style = style.unwrap_or_default();
         let examples = examples.unwrap_or_default();
         let result = client
-            .reply_stream(&model, &mail, &profile, &style, &examples, &show)
+            .reply_stream(&model, &mail, &profile, &style, &examples, instruction.as_deref().unwrap_or(""), &show)
             .await;
         update_draft(&id, |progress| {
             progress.done = true;

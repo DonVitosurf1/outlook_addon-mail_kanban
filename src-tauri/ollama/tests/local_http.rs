@@ -89,7 +89,7 @@ async fn reply_sends_style_and_two_examples_as_data() {
         mailboard_ollama::ReplyExample { subject: "Zweite".into(), body: "Zweite Antwort".into() },
         mailboard_ollama::ReplyExample { subject: "Dritte".into(), body: "Dritte fällt weg".into() },
     ];
-    let text = Ollama::new(&url).unwrap().reply("lokal", &mail(), "Projekt", "Ansprache: Sie", &examples).await.unwrap();
+    let text = Ollama::new(&url).unwrap().reply("lokal", &mail(), "Projekt", "Ansprache: Sie", &examples, "").await.unwrap();
     assert!(text.contains("Guten Tag"));
     let body = &server.join().unwrap()[1];
     assert!(body.contains("Ansprache: Sie") && body.contains("Können Sie den Termin"));
@@ -283,7 +283,7 @@ async fn mail_is_withheld_if_model_metadata_is_inconclusive() {
     let (url, server) = mock(vec![("200 OK", json!({}))]);
     assert!(Ollama::new(&url)
         .unwrap()
-        .reply("alias", &mail(), "", "", &[])
+        .reply("alias", &mail(), "", "", &[], "")
         .await
         .is_err());
     assert!(!server.join().unwrap()[0].contains("Interne Nachfrage"));
@@ -332,7 +332,7 @@ async fn llama_cpp_only_receives_draft_after_local_gguf_evidence() {
     assert_eq!(
         Ollama::new(&url)
             .unwrap()
-            .reply("lokal", &mail(), "", "", &[])
+            .reply("lokal", &mail(), "", "", &[], "")
             .await
             .unwrap(),
         "Ich prüfe das."
@@ -351,7 +351,7 @@ async fn generic_proxy_with_no_gguf_is_rejected_before_mail_is_sent() {
     ]);
     assert!(Ollama::new(&url)
         .unwrap()
-        .reply("alias", &mail(), "", "", &[])
+        .reply("alias", &mail(), "", "", &[], "")
         .await
         .is_err());
     for req in server.join().unwrap() {
@@ -460,7 +460,7 @@ async fn lm_studio_only_receives_draft_after_local_model_evidence() {
     assert_eq!(
         Ollama::new(&url)
             .unwrap()
-            .reply("qwen2.5-7b-instruct", &mail(), "", "", &[])
+            .reply("qwen2.5-7b-instruct", &mail(), "", "", &[], "")
             .await
             .unwrap(),
         "Ich prüfe das."
@@ -487,7 +487,7 @@ async fn lm_studio_models_without_local_weights_do_not_receive_mail() {
     ]);
     let err = Ollama::new(&url)
         .unwrap()
-        .reply("gpt-remote", &mail(), "", "", &[])
+        .reply("gpt-remote", &mail(), "", "", &[], "")
         .await
         .unwrap_err();
     assert!(err.contains("LM-Studio"));
@@ -1143,7 +1143,7 @@ async fn uninstalled_ollama_model_is_named_as_such() {
     )]);
     assert!(Ollama::new(&url)
         .unwrap()
-        .reply("fehlt:7b", &mail(), "", "", &[])
+        .reply("fehlt:7b", &mail(), "", "", &[], "")
         .await
         .unwrap_err()
         .contains("nicht installiert"));
@@ -1169,6 +1169,7 @@ async fn requests_match_the_shared_fixture() {
         let client = Ollama::new(&url).unwrap();
         let args = &case["args"];
         let ok = match name {
+            "case_question" => client.case_question("lokal", args["question"].as_str().unwrap(), args["sources"].as_array().unwrap()).await.unwrap() == case["antwort"],
             "mail_action" => client.mail_action("lokal", args["action"].as_str().unwrap(), args["source"].as_str().unwrap(), args["instruction"].as_str().unwrap()).await.unwrap() == case["antwort"],
             "analyze" => {
                 let folders: Vec<Folder> = from(&args["folders"]);
@@ -1186,7 +1187,7 @@ async fn requests_match_the_shared_fixture() {
             "reply" => {
                 let examples: Vec<mailboard_ollama::ReplyExample> = from(&args["examples"]);
                 client
-                    .reply("lokal", &from(&args["mail"]), args["profile"].as_str().unwrap(), args["style"].as_str().unwrap(), &examples)
+                    .reply("lokal", &from(&args["mail"]), args["profile"].as_str().unwrap(), args["style"].as_str().unwrap(), &examples, args["instruction"].as_str().unwrap_or(""))
                     .await
                     .is_ok()
             }
@@ -1281,7 +1282,7 @@ async fn reply_stream_reports_growing_text_and_final_answer() {
     let show = |text: &str| seen.lock().unwrap().push(text.to_string());
     let text = Ollama::new(&url)
         .unwrap()
-        .reply_stream("lokal", &mail(), "Projekt", "", &[], &show)
+        .reply_stream("lokal", &mail(), "Projekt", "", &[], "", &show)
         .await
         .unwrap();
     assert_eq!(text, "Guten Tag,\nich prüfe das.");
@@ -1300,7 +1301,7 @@ async fn reply_stream_without_end_is_an_error() {
     ]);
     let err = Ollama::new(&url)
         .unwrap()
-        .reply_stream("lokal", &mail(), "", "", &[], &|_: &str| {})
+        .reply_stream("lokal", &mail(), "", "", &[], "", &|_: &str| {})
         .await
         .unwrap_err();
     assert!(err.contains("unvollständig"), "{err}");

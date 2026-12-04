@@ -473,6 +473,12 @@ impl Ollama {
         Ok(parsed)
     }
 
+    pub async fn case_question(&self, model: &str, question: &str, sources: &[Value]) -> Result<Value> {
+        let metadata = self.local_metadata(model).await?;
+        self.ask(model, metadata.as_ref(), "case_question", json!({"question": question, "sources": sources}),
+            None, "Ungültige Antwort auf die Vorgangsfrage.").await
+    }
+
     pub async fn mail_action(&self, model: &str, action: &str, source: &str, instruction: &str) -> Result<Value> {
         if !matches!(action, "revise" | "compose" | "translate" | "findings") || source.trim().is_empty() {
             return Err("Ungültige Mail-Aktion.".into());
@@ -601,9 +607,9 @@ impl Ollama {
         })
     }
 
-    pub async fn reply(&self, model: &str, mail: &Mail, profile: &str, style: &str, examples: &[ReplyExample]) -> Result<String> {
+    pub async fn reply(&self, model: &str, mail: &Mail, profile: &str, style: &str, examples: &[ReplyExample], instruction: &str) -> Result<String> {
         let metadata = self.local_metadata(model).await?;
-        let context = reply_context(mail, profile, style, examples);
+        let context = reply_context(mail, profile, style, examples, instruction);
         let parsed = self
             .ask(model, metadata.as_ref(), "reply", context, None, "Keine verwertbare Antwort des Modells.")
             .await?;
@@ -618,10 +624,11 @@ impl Ollama {
         profile: &str,
         style: &str,
         examples: &[ReplyExample],
+        instruction: &str,
         on_text: &(dyn Fn(&str) + Send + Sync),
     ) -> Result<String> {
         let metadata = self.local_metadata(model).await?;
-        let context = reply_context(mail, profile, style, examples);
+        let context = reply_context(mail, profile, style, examples, instruction);
         let mut payload = prompts::chat_request(model, "reply", &context, None, metadata.as_ref());
         payload["stream"] = json!(true);
         let raw = self
@@ -1075,14 +1082,18 @@ fn without_quotes(text: &str) -> String {
 }
 
 /// Daten für den Antwortentwurf in der Reihenfolge von `ai_prompts.json` (wie `_reply` im Python-Board).
-fn reply_context(mail: &Mail, profile: &str, style: &str, examples: &[ReplyExample]) -> Value {
-    json!({"absender": clip(&mail.sender,180), "betreff": clip(&mail.subject,450),
+fn reply_context(mail: &Mail, profile: &str, style: &str, examples: &[ReplyExample], instruction: &str) -> Value {
+    let mut context = json!({"absender": clip(&mail.sender,180), "betreff": clip(&mail.subject,450),
         "nachricht": clip(&mail.body,3000), "verlauf": earlier_messages(&mail.earlier),
         "projektkontext": clip(profile,1500), "stil": clip(style, 800),
         "beispiele": examples.iter().take(2).map(|example| json!({
             "betreff": clip(&example.subject, 200),
             "text": clip(&example.body, 600),
-        })).collect::<Vec<_>>()})
+        })).collect::<Vec<_>>()});
+    if !instruction.trim().is_empty() {
+        context["schreibauftrag"] = json!(clip(instruction.trim(), 1200));
+    }
+    context
 }
 
 /// Fertiger Antwortentwurf aus dem Feld `antwort`, höchstens 2000 Zeichen.
