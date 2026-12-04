@@ -42,25 +42,15 @@ class MailCard:
     conversation_id: str = ""
     # Ablage-Vorschlag: (Ordner-Schlüssel, Sicherheit 0..1) oder None
     suggestion: tuple[str, float] | None = None
-    suggestion_details: list[tuple[str, float]] | None = None  # Top-3 mit Scores für Tooltip
     is_sent: bool = False          # selbst gesendet (z. B. Rückfrage an einen Lieferanten)
     recipients: str = ""           # Empfänger (für gesendete Mails)
     recipient_emails: list[str] = field(default_factory=list)   # Empfänger-Adressen (gesendete Warten-Mails)
     # Erkannte Antwort auf eine wartende Mail: (Absender, Eingang, EntryID der Antwort)
     reply: tuple[str, datetime, str] | None = None
-    suggestion_by_ai: bool = False   # Ablage-Vorschlag stammt von der lokalen KI
     body: str = ""                   # Mailtext für die lokale KI (gekürzt)
-    # Ergebnisse der lokalen KI (None = noch nicht ausgewertet)
-    ai_summary: str | None = None
-    ai_needs_reply: bool | None = None
-    ai_deadline: str | None = None   # JJJJ-MM-TT
-    ai_folder: str | None = None
-    ai_types: list[str] = field(default_factory=list)   # vorgeschlagene Mail-Arten
-    ai_new_type: str | None = None                      # neue Art außerhalb der Liste
     # Eigene Nachfass-Frist für „Warten“ (statt der allgemeinen Frist) und Wiedervorlage
     follow_up: datetime | None = None      # ab diesem Tag gilt die Karte als überfällig
     snooze_until: datetime | None = None   # bis zu diesem Tag ausgeblendet
-    suggestion_source: str | None = None  # Embedding, Bayes, Hybrid oder KI
     # False: Mail im Posteingang ohne Statuskategorie (steht nur deshalb unter „Offen“)
     has_status: bool = True
     # „Eine Karte pro Unterhaltung“: so viele ältere Mails derselben Unterhaltung und Spalte sind ausgeblendet
@@ -69,14 +59,6 @@ class MailCard:
     unlisted: bool = False
     note: str = ""                   # eigene Notiz zur Karte (unsichtbares Feld an der Mail)
     vorgang: str = ""                # Vorgangs-ID (KanbanVorgang)
-    suggestion_rule: str = ""        # Vorschlag aus dieser festen Regel (match)
-    rule_model_folder: str = ""      # was das Lernmodell statt der Regel vorgeschlagen hätte
-
-    @property
-    def ai_key(self) -> str:
-        """Bleibt beim Verschieben gleich (anders als die EntryID)."""
-        stamp = self.received.strftime("%Y%m%d%H%M%S") if self.received else ""
-        return f"{(self.sender_email or self.sender).lower()}|{self.subject}|{stamp}"
 
     @property
     def since(self) -> datetime | None:

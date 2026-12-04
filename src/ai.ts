@@ -2,11 +2,41 @@ import { getLegacyConfig, getLegacyProfiles, getLegacyFile, updateConfig } from 
 import type { Folder, Invoke } from './live'
 import { openTasks, type Task } from './tasks-taken'
 import { formatModelInfo } from './model-info'
-import { BENCH, benchGrade } from './model-bench'
+import { BENCH, BENCH_FOLDERS, BENCH_RECEIVED, benchGrade, benchRow, type BenchRow } from './model-bench'
 import { ADVICE, advicePull } from './model-advice'
 import { localDay } from './views-logic'
 import { NO_MODEL, countDraft, countFeedback, currentVote, filingFunction, filingSource, vote, type VoteField } from './ai-feedback'
 import { addressForm, formOf, styleKey, styleText, type SentSample, type StyleCard } from './style'
+import prompts from '../python-board/outlook_kanban/ai_prompts.json'
+
+/** Version der gemeinsamen Prompts (ai_prompts.json). Gespeicherte Analysen älterer Versionen erstellt die Hintergrundanalyse neu. */
+export const PROMPT_VERSION=prompts.version
+
+type DraftProgress={text:string;done:boolean;error?:string|null}
+const isDraftProgress=(value:unknown):value is DraftProgress=>!!value&&typeof value==='object'
+  &&typeof (value as DraftProgress).text==='string'&&typeof (value as DraftProgress).done==='boolean'
+
+/**
+ * Antwortentwurf mit sichtbarem Fortschritt: `ai_reply_start` startet ihn, `ai_reply_poll` liefert alle 250 ms den
+ * bisherigen Text an `show`. Kennt das Gegenüber das Streaming nicht, gilt der einfache Aufruf `ai_reply`.
+ * `active` beendet das Warten, wenn die Ansicht wechselt.
+ */
+export async function streamReply(args:Record<string,unknown>,show:(text:string)=>void,active:()=>boolean=()=>true):Promise<string>{
+  let job:unknown
+  try{job=await native()<unknown>('ai_reply_start',args)}catch{job=undefined}
+  if(typeof job!=='string'||!job.startsWith('entwurf-'))return native()<string>('ai_reply',args)
+  const until=Date.now()+10*60_000
+  for(;;){
+    const progress=await native()<unknown>('ai_reply_poll',{job})
+    if(!isDraftProgress(progress))throw new Error('Ungültiger Zwischenstand des Antwortentwurfs.')
+    if(progress.error)throw new Error(progress.error)
+    if(progress.done)return progress.text
+    if(progress.text)show(progress.text)
+    if(!active())throw new Error('Antwortentwurf abgebrochen.')
+    if(Date.now()>until)throw new Error('Der Antwortentwurf dauert zu lange.')
+    await new Promise(resolve=>setTimeout(resolve,250))
+  }
+}
 
 export type AiMail = {subject:string; sender:string; body:string; senderEmail?:string; conversationId?:string; received?:string;id?:string;storeId?:string;folder?:string;folderId?:string;folderPath?:string;tags?:string[];attachments?:string[];needsReply?:boolean;deadline?:string;aiSummary?:string;aiTypes?:string[];aiTasks?:Task[]}
 export type EarlierMessage = {direction:'eingegangen'|'gesendet'|string; text:string}
@@ -37,7 +67,7 @@ export function setAiLive(live:boolean,mode:'offline'|'demo'|'outlook'=live?'out
   mailboxMode=mode;liveSource=live;sourceEpoch++
   if(typeof window!=='undefined')window.clearTimeout?.(learnTimer)
   training=undefined;processing=false;embedding=false;embedded.clear();embedFailures=0;embedRetryAt=0;retryAt=0;retryDelay=120000;lastTraining='';queueStatus=''
-  recent=undefined;legacyCache=undefined;importedCache.clear();runoffs.clear();passiveHints.clear()
+  recent=undefined;legacyCache=undefined;importedCache.clear();runoffs.clear();passiveHints.clear();modelLists.clear()
   refreshAiPanel?.()
   if(typeof document!=='undefined')document.dispatchEvent?.(new Event('mailboard:source-changed'))
 }
@@ -62,7 +92,7 @@ function native():Invoke {
   const epoch=sourceEpoch
   requireLive(epoch)
   const bridge=window.__TAURI__?.core
-  if(!bridge) throw new Error('Für Ollama bitte die Desktop-App öffnen.')
+  if(!bridge) throw new Error('Für die lokale KI bitte die Desktop-App öffnen.')
   const invoke=bridge.invoke as Invoke
   return async<T>(command:string,args?:Record<string,unknown>)=>{
     requireLive(epoch)
@@ -339,13 +369,6 @@ function splitHoldout(rows:LearnRow[]){
   }
   return {train,test}
 }
-export function holdout(rows:LearnRow[]){
-  const {train,test}=splitHoldout(rows)
-  const predict=classifier(train)
-  let shown=0,correct=0
-  for(const sample of test){const guess=predict(sample.features);if(guess){shown++;if(guess.folder===sample.folder)correct++}}
-  return {tested:test.length,shown,correct}
-}
 type Tally={shown:number;correct:number}
 type Source='Regel'|'Bayes'|'Hybrid'|'Embedding'
 type Prediction={truth:string;id:string;folder:string;gap:number}
@@ -523,10 +546,10 @@ function lexical(m:AiMail,folders:FolderInfo[]):Suggestion|undefined {
   if(rank[0]?.score>0 && rank[0].score>(rank[1]?.score||0))return {folder:rank[0].folder,reason:'Begriff aus Ordnername oder Steckbrief'}
 }
 
-/** Rolle eines Sprachmodells (A4): Hintergrund für Analyse, Stichwahl und Aufgaben, Entwürfe für Texte, die du liest und bearbeitest. */
+/** Rolle eines Sprachmodells (A4): Hintergrund für Analyse (mit Aufgaben) und Stichwahl, Entwürfe für Texte, die du liest und bearbeitest. */
 export type ModelRole='background'|'draft'
 /** Welche Modellrolle jede KI-Funktion nutzt. */
-export const MODEL_ROLES={analyze:'background',choose:'background',tasks:'background',
+export const MODEL_ROLES={analyze:'background',choose:'background',
   reply:'draft',profile:'draft',subfolders:'draft',folderName:'draft',clusterName:'draft'} as const satisfies Record<string,ModelRole>
 export type AiFunction=keyof typeof MODEL_ROLES
 /** Eingestellter Modellname für eine Funktion. Ein leeres Entwurfsmodell bedeutet „wie Hintergrund“, leer insgesamt „automatisch“. */
@@ -536,10 +559,20 @@ export function configuredModel(fn:AiFunction,cfg:{model:string;draftModel?:stri
 }
 /** Erstes installiertes Sprachmodell, wie bei „Automatisch auswählen“. */
 const firstChatModel=(names:string[])=>names.find(s=>!s.toLowerCase().includes('embed'))
+/** Modelllisten je Adresse für eine Minute, damit „Automatisch“ nicht vor jeder Mail `ai_models` abfragt. Fehler werden nicht gemerkt. */
+const modelLists=new Map<string,{at:number;names:Promise<string[]>}>()
+function installedModels(invoke:Invoke,url:string){
+  const known=modelLists.get(url)
+  if(known&&Date.now()-known.at<60000)return known.names
+  const names=invoke<string[]>('ai_models',{url})
+  modelLists.set(url,{at:Date.now(),names})
+  names.catch(()=>{if(modelLists.get(url)?.names===names)modelLists.delete(url)})
+  return names
+}
 async function activeModel(cfg:Config,fn:AiFunction) {
   if(!cfg.enabled)throw new Error('Lokale KI ist ausgeschaltet.')
   const invoke=native()
-  const model=configuredModel(fn,cfg) || firstChatModel(await invoke<string[]>('ai_models',{url:cfg.url}))
+  const model=configuredModel(fn,cfg) || firstChatModel(await installedModels(invoke,cfg.url))
   if(!model)throw new Error('Bitte in den Einstellungen ein lokal installiertes Sprachmodell wählen.')
   return model
 }
@@ -598,13 +631,25 @@ async function analyze(m:AiMail, folders:FolderInfo[],cfg:Config) {
   const invoke=native(), model=await activeModel(cfg,'analyze')
   const earlier=cfg.context?await threadOf(m):[]
   const attachments=cfg.context?(m.attachments??[]).filter(name=>name.trim()):[]
-  const result=await invoke<Analysis>('ai_analyze',{url:cfg.url, model,mail:{...m,earlier,attachments},folders})
+  const result=await invoke<Analysis>('ai_analyze',{url:cfg.url, model,mail:{...m,earlier,attachments},folders,types:knownTypes()})
   return {...result,aufgaben:Array.isArray(result.aufgaben)?result.aufgaben:[],modell:model}
+}
+/**
+ * Ordner für die Kartenanalyse: mit Embeddings nur die Vorauswahl (höchstens drei), damit der Prompt bei vielen Ordnern
+ * ins Kontextfenster passt. Ohne Embeddings oder bei einem Fehler alle Ordner.
+ */
+async function analysisTargets(mail:AiMail,folders:FolderInfo[],cfg:Config){
+  if(!cfg.embeddings||folders.length<=3||getLegacyConfig().embedding_prefilter===false)return folders
+  try{
+    const keep=new Set((await semanticScores(mail,folders,cfg)).map(s=>s.folder))
+    const picked=folders.filter(f=>keep.has(f.key))
+    return picked.length?picked:folders
+  }catch{return folders}
 }
 
 const cacheKey='outlook-kanban-ai-cache-v1'
 const typeKey='outlook-kanban-ai-types-v1'
-const defaults=['Anfrage','Angebot','Bestellung','Auftragsbestätigung','Lieferung','Rechnung','Reklamation','Termin','Info']
+const defaults:string[]=prompts.standard_arten
 function knownTypes(){
   const types=getLegacyConfig().mail_types
   return Array.isArray(types)?types.filter((x):x is string=>typeof x==='string'&&!!x.trim()):defaults
@@ -647,7 +692,8 @@ function rememberTypes(mail:AiMail,types:string[]){
   }
   if(dirty)saveTypes(state)
 }
-type CacheEntry={signature:string;result:Analysis}
+/** `version`: Promptversion der Analyse, fehlt bei älteren Einträgen. */
+type CacheEntry={signature:string;result:Analysis;version?:number}
 let recent:Map<string,CacheEntry>|undefined
 function cache(){
   if(!recent) recent=new Map(Object.entries(object(stored(cacheKey).entries)) as [string,CacheEntry][])
@@ -673,6 +719,21 @@ function lookupAnalysis(mail:AiMail):Analysis|undefined {
     frist:old.dated===true&&typeof old.deadline==='string'?old.deadline:null,
     ordner:typeof old.folder==='string'?old.folder:null,arten:Array.isArray(old.types)?old.types.filter((v):v is string=>typeof v==='string'):[]}
 }
+/**
+ * Ob die gespeicherte Analyse zur aktuellen Promptversion und zum eingestellten Hintergrundmodell passt.
+ * Ältere Analysen bleiben sichtbar, bis die Hintergrundanalyse sie ersetzt. Bei „Automatisch“ zählt jedes Modell.
+ */
+function analysisCurrent(mail:AiMail,cfg:Config){
+  const entry=cache().get(feedbackId(mail))
+  if(!entry||entry.signature!==signature(mail)||entry.version!==PROMPT_VERSION)return false
+  const wanted=configuredModel('analyze',cfg)
+  return !wanted||entry.result.modell===wanted
+}
+/** Reihenfolge der Hintergrundanalyse: Erledigtes zuletzt, sonst neueste Mails zuerst. */
+export function analysisOrder<T extends AiMail&{status?:string}>(mails:T[]):T[]{
+  const done=(m:T)=>m.status==='Erledigt'?1:0
+  return [...mails].sort((a,b)=>done(a)-done(b)||(b.received||'').localeCompare(a.received||''))
+}
 function applyAnalysis(mail:AiMail,result:Analysis){
   Object.assign(mail,{needsReply:result.antwort_noetig,deadline:result.frist||'',aiSummary:result.zusammenfassung,aiTypes:result.arten,aiTasks:openTasks(result.aufgaben,embeddingId(mail))})
 }
@@ -680,7 +741,7 @@ function retainAnalysis(mail:AiMail,result:Analysis){
   const key=feedbackId(mail)
   if(key){
     const entries=cache()
-    entries.delete(key);entries.set(key,{signature:signature(mail),result})
+    entries.delete(key);entries.set(key,{signature:signature(mail),result,version:PROMPT_VERSION})
     if(entries.size>1000)entries.delete(entries.keys().next().value!)
     try{localStorage.setItem(cacheKey,JSON.stringify({entries:Object.fromEntries(entries)}));rememberTypes(mail,result.arten)}catch{ /* Keep this session's insights when storage is full. */ }
   }
@@ -762,9 +823,6 @@ export function likelyFolderBatch(folders:string[]){
     }
     return lexical(mail,targets.filter(f=>!ignored.includes(f.key)))
   }
-}
-export function trustedFolder(mail:AiMail,folders:string[]){
-  return trustedFolderBatch(folders)(mail)
 }
 export async function suggestFolder(mail:AiMail, folders:string[]):Promise<Suggestion> {
   const epoch=sourceEpoch
@@ -886,7 +944,7 @@ export function renderAnalysis(container:HTMLElement, mail:AiMail, folders:strin
     button.disabled=true
     feedback.textContent='Lokale KI wertet die Mail aus …'
     try{
-      const result=await analyze(mail,folderInfo(folders),cfg)
+      const result=await analyze(mail,await analysisTargets(mail,folderInfo(folders),cfg),cfg)
       requireLive(epoch)
       retainAnalysis(mail,result)
       show(result)
@@ -909,7 +967,10 @@ export function renderAnalysis(container:HTMLElement, mail:AiMail, folders:strin
         const key=mail.folderPath||mail.folder||''
         const profiles=getLegacyProfiles(), model=await activeModel(cfg,'reply')
         const guide=await replyGuide(mail,cfg)
-        draft.value=await native()<string>('ai_reply',{url:cfg.url,model,mail,profile:profiles[key]||profiles[key.replace(/^\//,'')]||'',style:guide.style,examples:guide.examples})
+        // Mit „Kontext“ kennt der Entwurf den Verlauf und fragt nichts erneut, was dort schon geklärt ist.
+        const earlier=cfg.context?await threadOf(mail):[]
+        const args={url:cfg.url,model,mail:{...mail,earlier},profile:profiles[key]||profiles[key.replace(/^\//,'')]||'',style:guide.style,examples:guide.examples}
+        draft.value=await streamReply(args,text=>{if(current(epoch)){draft.value=text;draft.hidden=false}},()=>current(epoch))
         generated={text:draft.value,model}
         draft.hidden=false;open.hidden=false;feedback.textContent='Antwortvorschlag prüfen und bei Bedarf bearbeiten.'
       }catch(error){feedback.textContent=String(error)}
@@ -972,12 +1033,12 @@ async function analysisQueue(){
   if(!cfg.enabled||!cfg.auto||processing||!readBoard)return
   processing=true
   try{
-    const pending=readBoard().filter(m=>!!feedbackId(m)&&!lookupAnalysis(m))
+    const pending=analysisOrder(readBoard().filter(m=>!!feedbackId(m)&&!analysisCurrent(m,cfg)))
     const folders=folderInfo(readFolders?.()||[])
     for(const [i,mail] of pending.entries()){
       if(!current(epoch)||!config().auto||!config().enabled)break
       reportQueue('Hintergrundanalyse '+(i+1)+' von '+pending.length+' …')
-      const result=await analyze(mail,folders,cfg)
+      const result=await analyze(mail,await analysisTargets(mail,folders,cfg),cfg)
       if(current(epoch)&&config().auto&&config().enabled)retainAnalysis(mail,result)
     }
     if(current(epoch))reportQueue('Hintergrundanalyse abgeschlossen.')
@@ -1280,18 +1341,18 @@ function renderLiveAiSettings(container:HTMLElement,getTrainingFolders?:()=>Fold
   }
   bench.onclick=async()=>{
     bench.disabled=true
-    feedback.textContent='Modelltest mit sechs Beispielmails …'
+    feedback.textContent='Modelltest mit sechs Beispielmails: Antwortbedarf, Frist und Ordner …'
     try{
       const probe={...config(),enabled:on.checked,url:url.value.trim(),model:model.value.trim(),draftModel:draftModel.value.trim()}
       const chosen=await activeModel(probe,'analyze')
-      const rows:{valid:boolean;hit:boolean;seconds:number}[]=[]
+      const rows:BenchRow[]=[]
       for(const sample of BENCH){
         const started=performance.now()
         try{
-          const result=await native()<Analysis>('ai_analyze',{url:probe.url,model:chosen,mail:{subject:sample.subject,sender:sample.sender,body:sample.body},folders:[]})
-          const valid=typeof result.zusammenfassung==='string'&&result.zusammenfassung.trim().length>0&&typeof result.antwort_noetig==='boolean'
-          rows.push({valid,hit:valid&&result.antwort_noetig===sample.reply,seconds:(performance.now()-started)/1000})
-        }catch{rows.push({valid:false,hit:false,seconds:(performance.now()-started)/1000})}
+          const result=await native()<Analysis>('ai_analyze',{url:probe.url,model:chosen,
+            mail:{subject:sample.subject,sender:sample.sender,body:sample.body,received:BENCH_RECEIVED},folders:BENCH_FOLDERS,types:knownTypes()})
+          rows.push(benchRow(sample,result,(performance.now()-started)/1000))
+        }catch{rows.push(benchRow(sample,null,(performance.now()-started)/1000))}
       }
       feedback.textContent='Modelltest: '+benchGrade(rows)
     }catch(error){feedback.textContent=error instanceof Error?error.message:String(error)}

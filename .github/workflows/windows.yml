@@ -45,6 +45,9 @@ jobs:
       - name: Lokales Modellprotokoll und Hintergrundserver (Rust)
         run: cargo test --manifest-path src-tauri/Cargo.toml -p mailboard-ollama -p mailboard-args -p mailboard-server-client
 
+      - name: Lokale KI sendet aus Python dieselben Anfragen wie aus Rust
+        run: python tests/ai-prompts-smoke.py
+
       - name: Outlook-Hintergrundserver über die Pipe (Python, Demo)
         run: python tests/outlook-server-smoke.py
 

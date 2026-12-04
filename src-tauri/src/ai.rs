@@ -1,11 +1,14 @@
 use mailboard_ollama::cache::{Evaluation, EvaluationFolder, SampleIndex};
 use mailboard_ollama::index::{Cluster, Group, GroupMatch, Item, Outlier};
-use mailboard_ollama::{Analysis, Choice, Folder, Mail, ModelInfo, Ollama, ReplyExample, Sample, Score, StyleCard};
+use mailboard_ollama::{Analysis, Choice, DraftProgress, Folder, Mail, ModelInfo, Ollama, ReplyExample, Sample, Score, StyleCard};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
 use tauri::Manager;
 
 #[tauri::command]
 pub async fn ai_models(url: String) -> Result<Vec<String>, String> {
-    Ollama::new(&url)?.models().await
+    Ollama::new(&url)?.with_shared_verification().models().await
 }
 
 #[tauri::command]
@@ -14,14 +17,18 @@ pub async fn ai_analyze(
     model: String,
     mail: Mail,
     folders: Vec<Folder>,
+    types: Option<Vec<String>>,
 ) -> Result<Analysis, String> {
-    Ollama::new(&url)?.analyze(&model, &mail, &folders).await
+    Ollama::new(&url)?
+        .with_shared_verification()
+        .analyze(&model, &mail, &folders, types.as_deref().unwrap_or(&[]))
+        .await
 }
 
 /// Größe, Quantisierung, Kontextlänge und Ladezustand eines lokalen Modells (A1). Sendet nur den Modellnamen.
 #[tauri::command]
 pub async fn ai_model_info(url: String, model: String) -> Result<ModelInfo, String> {
-    Ollama::new(&url)?.model_info(&model).await
+    Ollama::new(&url)?.with_shared_verification().model_info(&model).await
 }
 
 /// Schnelle Stichwahl zwischen zwei Ordnern (C2).
@@ -32,7 +39,7 @@ pub async fn ai_choose(
     mail: Mail,
     candidates: Vec<Folder>,
 ) -> Result<Option<Choice>, String> {
-    Ollama::new(&url)?.choose(&model, &mail, &candidates).await
+    Ollama::new(&url)?.with_shared_verification().choose(&model, &mail, &candidates).await
 }
 
 #[tauri::command]
@@ -44,7 +51,7 @@ pub async fn ai_suggest(
     folders: Vec<Folder>,
     centroids: std::collections::HashMap<String, Vec<f64>>,
 ) -> Result<Vec<Score>, String> {
-    Ollama::new(&url)?
+    Ollama::new(&url)?.with_shared_verification()
         .with_cache(vector_path(&app)?)
         .scores(&model, &text, &folders, &centroids)
         .await
@@ -59,7 +66,7 @@ pub async fn ai_centroid(
     description: String,
     description_weight: f64,
 ) -> Result<TrainingResult, String> {
-    let client = Ollama::new(&url)?.with_cache(vector_path(&app)?);
+    let client = Ollama::new(&url)?.with_shared_verification().with_cache(vector_path(&app)?);
     let vector = client
         .centroid(&model, &samples, &description, description_weight)
         .await?;
@@ -76,7 +83,7 @@ pub async fn ai_embed(
     model: String,
     items: Vec<Item>,
 ) -> Result<usize, String> {
-    Ollama::new(&url)?
+    Ollama::new(&url)?.with_shared_verification()
         .with_cache(vector_path(&app)?)
         .embed(&model, &items)
         .await
@@ -90,7 +97,7 @@ pub async fn ai_rank(
     query: String,
     items: Vec<Item>,
 ) -> Result<Vec<mailboard_ollama::index::Score>, String> {
-    Ollama::new(&url)?
+    Ollama::new(&url)?.with_shared_verification()
         .with_cache(vector_path(&app)?)
         .rank(&model, &query, &items)
         .await
@@ -104,7 +111,7 @@ pub async fn ai_groups(
     groups: Vec<Group>,
     items: Vec<Item>,
 ) -> Result<Vec<GroupMatch>, String> {
-    Ollama::new(&url)?
+    Ollama::new(&url)?.with_shared_verification()
         .with_cache(vector_path(&app)?)
         .groups(&model, &groups, &items)
         .await
@@ -120,7 +127,7 @@ pub async fn ai_outliers(
     threshold: f64,
     margin: f64,
 ) -> Result<Vec<Outlier>, String> {
-    Ollama::new(&url)?
+    Ollama::new(&url)?.with_shared_verification()
         .with_cache(vector_path(&app)?)
         .outliers(&model, &folders, threshold, margin)
         .await
@@ -161,12 +168,12 @@ pub async fn ai_profile(
     key: String,
     samples: Vec<Mail>,
 ) -> Result<String, String> {
-    Ollama::new(&url)?.profile(&model, &key, &samples).await
+    Ollama::new(&url)?.with_shared_verification().profile(&model, &key, &samples).await
 }
 
 #[tauri::command]
 pub async fn ai_style(url: String, model: String, samples: Vec<Mail>) -> Result<StyleCard, String> {
-    Ollama::new(&url)?.style(&model, &samples).await
+    Ollama::new(&url)?.with_shared_verification().style(&model, &samples).await
 }
 
 #[tauri::command]
@@ -178,7 +185,7 @@ pub async fn ai_reply(
     style: Option<String>,
     examples: Option<Vec<ReplyExample>>,
 ) -> Result<String, String> {
-    Ollama::new(&url)?
+    Ollama::new(&url)?.with_shared_verification()
         .reply(
             &model,
             &mail,
@@ -189,6 +196,70 @@ pub async fn ai_reply(
         .await
 }
 
+/// Laufende und fertige gestreamte Antwortentwürfe, bis `ai_reply_poll` sie abholt.
+fn drafts() -> &'static Mutex<HashMap<String, DraftProgress>> {
+    static DRAFTS: OnceLock<Mutex<HashMap<String, DraftProgress>>> = OnceLock::new();
+    DRAFTS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn update_draft(job: &str, change: impl FnOnce(&mut DraftProgress)) {
+    if let Ok(mut all) = drafts().lock() {
+        if let Some(progress) = all.get_mut(job) {
+            change(progress);
+        }
+    }
+}
+
+/// Startet einen gestreamten Antwortentwurf und liefert die Kennung für `ai_reply_poll`.
+#[tauri::command]
+pub async fn ai_reply_start(
+    url: String,
+    model: String,
+    mail: Mail,
+    profile: String,
+    style: Option<String>,
+    examples: Option<Vec<ReplyExample>>,
+) -> Result<String, String> {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let client = Ollama::new(&url)?.with_shared_verification();
+    let job = format!("entwurf-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+    if let Ok(mut all) = drafts().lock() {
+        // Nicht abgeholte fertige Entwürfe (Dialog geschlossen) nicht ewig aufheben.
+        if all.len() > 20 {
+            all.retain(|_, progress| !progress.done);
+        }
+        all.insert(job.clone(), DraftProgress::default());
+    }
+    let id = job.clone();
+    tauri::async_runtime::spawn(async move {
+        let show = |text: &str| update_draft(&id, |progress| progress.text = text.to_string());
+        let style = style.unwrap_or_default();
+        let examples = examples.unwrap_or_default();
+        let result = client
+            .reply_stream(&model, &mail, &profile, &style, &examples, &show)
+            .await;
+        update_draft(&id, |progress| {
+            progress.done = true;
+            match result {
+                Ok(text) => progress.text = text,
+                Err(error) => progress.error = Some(error),
+            }
+        });
+    });
+    Ok(job)
+}
+
+/// Bisheriger Text eines gestreamten Entwurfs. Ein fertiger Entwurf wird beim Abholen vergessen.
+#[tauri::command]
+pub fn ai_reply_poll(job: String) -> Result<DraftProgress, String> {
+    let mut all = drafts().lock().map_err(|_| "Entwurfsspeicher gesperrt.")?;
+    let progress = all.get(&job).cloned().ok_or("Unbekannter Antwortentwurf.")?;
+    if progress.done {
+        all.remove(&job);
+    }
+    Ok(progress)
+}
+
 #[tauri::command]
 pub async fn ai_subfolders(
     url: String,
@@ -197,7 +268,7 @@ pub async fn ai_subfolders(
     examples: Vec<mailboard_ollama::StructureExample>,
     existing: Vec<String>,
 ) -> Result<Vec<mailboard_ollama::Subfolder>, String> {
-    Ollama::new(&url)?
+    Ollama::new(&url)?.with_shared_verification()
         .subfolders(&model, &area, &examples, &existing)
         .await
 }
@@ -211,7 +282,7 @@ pub async fn ai_folder_name(
     profile: String,
     subjects: Vec<String>,
 ) -> Result<String, String> {
-    Ollama::new(&url)?
+    Ollama::new(&url)?.with_shared_verification()
         .folder_name(&model, &key, &profile, &subjects)
         .await
 }
@@ -223,7 +294,7 @@ pub async fn ai_cluster_name(
     model: String,
     subjects: Vec<String>,
 ) -> Result<String, String> {
-    Ollama::new(&url)?.cluster_name(&model, &subjects).await
+    Ollama::new(&url)?.with_shared_verification().cluster_name(&model, &subjects).await
 }
 
 /// Gruppen ähnlicher Mails auf Basis des Vektor-Caches (E4, neue Ordner aus dem Posteingang).
@@ -236,7 +307,7 @@ pub async fn ai_clusters(
     min_size: usize,
     threshold: f64,
 ) -> Result<Vec<Cluster>, String> {
-    Ollama::new(&url)?
+    Ollama::new(&url)?.with_shared_verification()
         .with_cache(vector_path(&app)?)
         .clusters(&model, &items, min_size, threshold)
         .await

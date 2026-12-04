@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { setAiLive, suggestFolder, recordFiling, rejectSuggestion, trustedFolderBatch, holdout, evaluateHoldout, trainFromFolders, bindAiBoard, queueAnalyses, restoreAnalysis, pendingEmbeddings, embeddingId, embeddingIndex, embedRetryDelay, configuredModel, MODEL_ROLES } from '../src/ai'
+import { setAiLive, suggestFolder, recordFiling, rejectSuggestion, trustedFolderBatch, evaluateHoldout, trainFromFolders, bindAiBoard, queueAnalyses, restoreAnalysis, pendingEmbeddings, embeddingId, embeddingIndex, embedRetryDelay, configuredModel, MODEL_ROLES, PROMPT_VERSION, analysisOrder, streamReply } from '../src/ai'
 import { LEGACY } from '../src/backup'
 
 function storage(files:Record<string,string>={}){
@@ -46,8 +46,9 @@ test('Ein verworfener Treffer bleibt auch nach Wechsel der Outlook-EntryID gespe
 test('Holdout trennt zehn aktuelle Beispiele je ausreichend großem Ordner vom Training',()=>{
   const rows=Array.from({length:26},(_,i)=>({folder:i%2?'Labor':'IT',features:[i%2?'n:Labor':'n:IT',i%2?'w:Messung':'w:Support'],
     received:'2026-11-'+String(1+Math.floor(i/2)).padStart(2,'0')}))
-  assert.deepEqual(holdout(rows),{tested:20,shown:20,correct:20})
-  assert.deepEqual(holdout(rows.slice(0,10)),{tested:0,shown:0,correct:0})
+  const full=evaluateHoldout(rows,['Labor','IT'],[],[])
+  assert.equal(full.tested,20);assert.deepEqual(full.bayes,{shown:20,correct:20})
+  assert.equal(evaluateHoldout(rows.slice(0,10),['Labor','IT'],[],[]).tested,0)
 })
 
 test('Training ersetzt gelesene Ordner und erhält die letzten Daten eines nicht erreichbaren Ordners',async()=>{
@@ -85,6 +86,34 @@ test('Hintergrundanalyse erfordert aktive Zustimmung, speichert Auswertung, verm
   assert.equal(calls,1);assert.equal(live.aiSummary,'Preis klären');assert.equal(live.needsReply,true)
   const saved=localStorage.getItem('outlook-kanban-ai-cache-v1')!
   assert.ok(saved.includes('Preis klären'));assert.ok(!saved.includes(mail.body))
+})
+
+test('Neue Promptversion oder anderes Hintergrundmodell: Hintergrundanalyse erneuert die Analyse, Erledigtes zuletzt',async()=>{
+  storage()
+  const calls:{cmd:string;args:any}[]=[]
+  const raw={zusammenfassung:'Preis klären',antwort_noetig:true,frist:null,ordner:null,arten:['Anfrage'],aufgaben:[]}
+  Object.defineProperty(globalThis,'document',{configurable:true,value:{getElementById:()=>null}})
+  Object.defineProperty(globalThis,'window',{configurable:true,value:{dispatchEvent:()=>{},
+    __TAURI__:{core:{invoke:async(cmd:string,args:any)=>{calls.push({cmd,args});return raw}}}}})
+  const board=[{...mail,id:'P1',subject:'Alt',received:'2026-11-01T08:00:00',status:'Offen'},
+    {...mail,id:'P2',subject:'Fertig',received:'2026-11-30T08:00:00',status:'Erledigt'},
+    {...mail,id:'P3',subject:'Neu',received:'2026-11-20T08:00:00',status:'Offen'}]
+  bindAiBoard(()=>board,()=>['Labor'])
+  localStorage.setItem('outlook-kanban-ai-settings-v1',JSON.stringify({enabled:true,auto:true,model:'modell-a'}))
+  await queueAnalyses()
+  assert.deepEqual(calls.map(c=>c.args.mail.subject),['Neu','Alt','Fertig'],'neueste zuerst, Erledigtes zuletzt')
+  assert.deepEqual(calls[0].args.types,['Anfrage','Angebot','Bestellung','Auftragsbestätigung','Lieferung','Rechnung','Reklamation','Termin','Info'])
+  await queueAnalyses();assert.equal(calls.length,3,'aktuelle Analysen werden nicht wiederholt')
+  localStorage.setItem('outlook-kanban-ai-settings-v1',JSON.stringify({enabled:true,auto:true,model:'modell-b'}))
+  await queueAnalyses();assert.equal(calls.length,6,'anderes Hintergrundmodell analysiert neu')
+  assert.ok(calls.slice(3).every(c=>c.args.model==='modell-b'))
+  // Eine ältere Promptversion gilt als veraltet.
+  const key='outlook-kanban-ai-cache-v1', stored=JSON.parse(localStorage.getItem(key)!)
+  for(const entry of Object.values(stored.entries) as {version?:number}[])entry.version=1
+  localStorage.setItem(key,JSON.stringify(stored));setAiLive(false);setAiLive(true)
+  await queueAnalyses();assert.equal(calls.length,9,'ältere Promptversion analysiert neu')
+  assert.equal(JSON.parse(localStorage.getItem(key)!).entries[Object.keys(stored.entries)[0]].version,PROMPT_VERSION)
+  assert.deepEqual(analysisOrder([{...mail,status:'Erledigt',received:'2026-12-01'},{...mail,received:'2026-01-01'}]).map(m=>m.received),['2026-01-01','2026-12-01'])
 })
 
 test('Nahe semantische Treffer veranlassen nur eine schnelle Stichwahl zwischen den beiden tatsächlichen Zielen',async()=>{
@@ -310,9 +339,9 @@ test('Einbettung: nach einem Fehler erst nach der Wartezeit erneut, Erfolg und Q
 
 test('Zwei Modelle: Hintergrund für Analyse, Stichwahl und Aufgaben, Entwürfe für Texte',()=>{
   const both={model:'hinter:8b',draftModel:'entwurf:14b'}
-  for(const fn of ['analyze','choose','tasks'] as const)assert.equal(configuredModel(fn,both),'hinter:8b',fn)
+  for(const fn of ['analyze','choose'] as const)assert.equal(configuredModel(fn,both),'hinter:8b',fn)
   for(const fn of ['reply','profile','subfolders','folderName','clusterName'] as const)assert.equal(configuredModel(fn,both),'entwurf:14b',fn)
-  assert.deepEqual(Object.keys(MODEL_ROLES).sort(),['analyze','choose','clusterName','folderName','profile','reply','subfolders','tasks'])
+  assert.deepEqual(Object.keys(MODEL_ROLES).sort(),['analyze','choose','clusterName','folderName','profile','reply','subfolders'])
   // Ältere Einstellungen ohne Entwurfsmodell und ein leeres Feld verhalten sich wie bisher.
   assert.equal(configuredModel('reply',{model:'hinter:8b'}),'hinter:8b')
   assert.equal(configuredModel('reply',{model:'hinter:8b',draftModel:'  '}),'hinter:8b')
@@ -329,4 +358,28 @@ test('Stichwahl nutzt das Hintergrundmodell, nicht das Entwurfsmodell',async()=>
   localStorage.setItem('outlook-kanban-ai-settings-v1',JSON.stringify({enabled:true,embeddings:true,model:'hinter',draftModel:'entwurf'}))
   assert.equal((await suggestFolder({...mail,subject:'Messreihe'},['Labor','Einkauf'])).folder,'Labor')
   assert.deepEqual(models,['ai_choose:hinter'])
+})
+
+test('Antwortentwurf: gestreamter Zwischenstand, Rückfall auf ai_reply ohne Streaming und gemeldete Fehler',async()=>{
+  storage()
+  const calls:string[]=[], polls=[{text:'',done:false},{text:'Guten',done:false},{text:'Guten Tag',done:true,error:null}]
+  Object.defineProperty(globalThis,'window',{configurable:true,value:{__TAURI__:{core:{invoke:async(cmd:string)=>{
+    calls.push(cmd)
+    if(cmd==='ai_reply_start')return 'entwurf-7'
+    if(cmd==='ai_reply_poll')return polls.shift()
+    throw new Error('unerwartet '+cmd)
+  }}}}})
+  const shown:string[]=[]
+  assert.equal(await streamReply({model:'m'},text=>shown.push(text)),'Guten Tag')
+  assert.deepEqual(shown,['Guten'])
+  assert.deepEqual(calls,['ai_reply_start','ai_reply_poll','ai_reply_poll','ai_reply_poll'])
+  // Ältere Desktop-App ohne ai_reply_start: einfacher Aufruf.
+  Object.defineProperty(globalThis,'window',{configurable:true,value:{__TAURI__:{core:{invoke:async(cmd:string)=>{
+    if(cmd==='ai_reply_start')throw new Error('Command ai_reply_start not found')
+    return cmd==='ai_reply'?'Einfach':undefined
+  }}}}})
+  assert.equal(await streamReply({model:'m'},()=>{}),'Einfach')
+  Object.defineProperty(globalThis,'window',{configurable:true,value:{__TAURI__:{core:{invoke:async(cmd:string)=>
+    cmd==='ai_reply_start'?'entwurf-8':{text:'',done:true,error:'Der Antwortentwurf ist leer.'}}}}})
+  await assert.rejects(streamReply({model:'m'},()=>{}),/Antwortentwurf ist leer/)
 })

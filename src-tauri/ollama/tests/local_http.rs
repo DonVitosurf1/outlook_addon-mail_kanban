@@ -6,11 +6,16 @@ use std::net::TcpListener;
 use std::thread;
 
 fn mock(replies: Vec<(&'static str, Value)>) -> (String, thread::JoinHandle<Vec<String>>) {
+    mock_bodies(replies.into_iter().map(|(status, json)| (status, json.to_string())).collect())
+}
+
+/// Wie `mock`, aber mit rohen Antworttexten (etwa NDJSON eines gestreamten Chats).
+fn mock_bodies(replies: Vec<(&'static str, String)>) -> (String, thread::JoinHandle<Vec<String>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
     let handle = thread::spawn(move || {
         let mut requests = Vec::new();
-        for (status, json) in replies {
+        for (status, reply) in replies {
             let (mut conn, _) = listener.accept().unwrap();
             let mut buf = BufReader::new(&conn);
             let mut request = String::new();
@@ -34,8 +39,7 @@ fn mock(replies: Vec<(&'static str, Value)>) -> (String, thread::JoinHandle<Vec<
             buf.read_exact(&mut body).unwrap();
             request.push_str(&String::from_utf8(body).unwrap());
             requests.push(request);
-            let body = json.to_string();
-            write!(conn,"HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).unwrap();
+            write!(conn,"HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",reply.len()).unwrap();
         }
         requests
     });
@@ -101,7 +105,7 @@ async fn remote_models_do_not_receive_mail_content() {
     )]);
     assert!(Ollama::new(&url)
         .unwrap()
-        .analyze("alias", &mail(), &[])
+        .analyze("alias", &mail(), &[], &[])
         .await
         .is_err());
     let calls = server.join().unwrap();
@@ -126,7 +130,7 @@ async fn model_output_validated_against_actual_folders() {
     }];
     let result = Ollama::new(&url)
         .unwrap()
-        .analyze("lokal", &mail(), &folders)
+        .analyze("lokal", &mail(), &folders, &[])
         .await
         .unwrap();
     assert!(result.ordner.is_none());
@@ -158,7 +162,7 @@ async fn tasks_are_validated() {
     ]);
     let result = Ollama::new(&url)
         .unwrap()
-        .analyze("lokal", &mail(), &[])
+        .analyze("lokal", &mail(), &[], &[])
         .await
         .unwrap();
     assert_eq!(result.aufgaben.len(), 5);
@@ -195,7 +199,7 @@ async fn analyze_sends_earlier_messages_and_attachment_names_as_data() {
         message.attachments.push(format!("datei{i}.pdf"));
     }
     message.attachments.push("elfter.pdf".into());
-    Ollama::new(&url).unwrap().analyze("lokal", &message, &[]).await.unwrap();
+    Ollama::new(&url).unwrap().analyze("lokal", &message, &[], &[]).await.unwrap();
     let calls = server.join().unwrap();
     let body = &calls[1];
     assert!(body.contains("Bitte prüfen"));
@@ -1143,5 +1147,161 @@ async fn uninstalled_ollama_model_is_named_as_such() {
         .await
         .unwrap_err()
         .contains("nicht installiert"));
+    server.join().unwrap();
+}
+
+fn from<T: serde::de::DeserializeOwned>(value: &Value) -> T {
+    serde_json::from_value(value.clone()).unwrap()
+}
+
+/// Desktop-App und Browserboard senden für feste Eingaben dieselben Anfragen (Gegenstück: tests/ai-prompts-smoke.py).
+#[tokio::test]
+async fn requests_match_the_shared_fixture() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("../../../tests/fixtures/ai-requests.json")).unwrap();
+    for case in fixture["faelle"].as_array().unwrap() {
+        let name = case["befehl"].as_str().unwrap();
+        let answer = case["antwort"].to_string();
+        let (url, server) = mock(vec![
+            ("200 OK", fixture["metadata"].clone()),
+            ("200 OK", json!({"message":{"content":answer},"prompt_eval_count":10})),
+        ]);
+        let client = Ollama::new(&url).unwrap();
+        let args = &case["args"];
+        let ok = match name {
+            "analyze" => {
+                let folders: Vec<Folder> = from(&args["folders"]);
+                let types: Vec<String> = from(&args["types"]);
+                client.analyze("lokal", &from(&args["mail"]), &folders, &types).await.is_ok()
+            }
+            "choose" => {
+                let candidates: Vec<Folder> = from(&args["candidates"]);
+                client.choose("lokal", &from(&args["mail"]), &candidates).await.is_ok()
+            }
+            "style" => {
+                let samples: Vec<Mail> = from(&args["samples"]);
+                client.style("lokal", &samples).await.is_ok()
+            }
+            "reply" => {
+                let examples: Vec<mailboard_ollama::ReplyExample> = from(&args["examples"]);
+                client
+                    .reply("lokal", &from(&args["mail"]), args["profile"].as_str().unwrap(), args["style"].as_str().unwrap(), &examples)
+                    .await
+                    .is_ok()
+            }
+            "profile" => {
+                let samples: Vec<Mail> = from(&args["samples"]);
+                client.profile("lokal", args["key"].as_str().unwrap(), &samples).await.is_ok()
+            }
+            "subfolders" => {
+                let examples: Vec<mailboard_ollama::StructureExample> = from(&args["examples"]);
+                let existing: Vec<String> = from(&args["existing"]);
+                client.subfolders("lokal", args["area"].as_str().unwrap(), &examples, &existing).await.is_ok()
+            }
+            "folder_name" => {
+                let subjects: Vec<String> = from(&args["subjects"]);
+                client
+                    .folder_name("lokal", args["key"].as_str().unwrap(), args["profile"].as_str().unwrap(), &subjects)
+                    .await
+                    .is_ok()
+            }
+            "cluster_name" => {
+                let subjects: Vec<String> = from(&args["subjects"]);
+                client.cluster_name("lokal", &subjects).await.is_ok()
+            }
+            other => panic!("Unbekannter Befehl {other}"),
+        };
+        assert!(ok, "{name}");
+        let calls = server.join().unwrap();
+        let body: Value = serde_json::from_str(calls[1].split_once("\r\n\r\n").unwrap().1).unwrap();
+        for key in ["keep_alive", "format", "options", "think", "messages"] {
+            let sent = body.get(key).map(|v| v.to_string()).unwrap_or_default();
+            let expected = case["anfrage"].get(key).map(|v| v.to_string()).unwrap_or_default();
+            assert_eq!(sent, expected, "{name}.{key}");
+        }
+    }
+}
+
+/// Füllt der Prompt das Kontextfenster, meldet die App einen Fehler statt einer abgeschnittenen Antwort.
+#[tokio::test]
+async fn full_context_window_is_reported() {
+    let (url, server) = mock(vec![
+        ("200 OK", json!({"model_info":{"general.architecture":"local"}})),
+        ("200 OK", json!({"message":{"content":"{\"name\":\"X\"}"},"prompt_eval_count":8192})),
+    ]);
+    let err = Ollama::new(&url)
+        .unwrap()
+        .cluster_name("lokal", &["Hotel".to_string()])
+        .await
+        .unwrap_err();
+    assert!(err.contains("Kontextfenster"), "{err}");
+    server.join().unwrap();
+}
+
+/// Mit geteiltem Nachweis fragt ein zweiter Befehl nicht erneut `/api/show` ab.
+#[tokio::test]
+async fn shared_verification_skips_repeated_show_requests() {
+    let answer = json!({"message":{"content":"{\"name\":\"Hotel\"}"}});
+    let (url, server) = mock(vec![
+        ("200 OK", json!({"model_info":{"general.architecture":"local"}})),
+        ("200 OK", answer.clone()),
+        ("200 OK", answer),
+    ]);
+    for _ in 0..2 {
+        let name = Ollama::new(&url)
+            .unwrap()
+            .with_shared_verification()
+            .cluster_name("geteilt", &["Hotel".to_string()])
+            .await
+            .unwrap();
+        assert_eq!(name, "Hotel");
+    }
+    let calls = server.join().unwrap();
+    assert!(calls[0].contains("POST /api/show"));
+    assert!(calls[1].contains("POST /api/chat") && calls[2].contains("POST /api/chat"));
+}
+
+/// Gestreamter Antwortentwurf: Zwischenstände wachsen, das Ergebnis ist der fertige Text, gesendet mit `stream: true`.
+#[tokio::test]
+async fn reply_stream_reports_growing_text_and_final_answer() {
+    let pieces = ["{\"antwort\":\"Guten ", "Tag,\\nich ", "prüfe das.\"}"];
+    let mut stream = String::new();
+    for piece in pieces {
+        stream.push_str(&json!({"message":{"content":piece},"done":false}).to_string());
+        stream.push('\n');
+    }
+    stream.push_str(&json!({"message":{"content":""},"done":true,"prompt_eval_count":12}).to_string());
+    stream.push('\n');
+    let (url, server) = mock_bodies(vec![
+        ("200 OK", json!({"model_info":{"general.architecture":"local"}}).to_string()),
+        ("200 OK", stream),
+    ]);
+    let seen = std::sync::Mutex::new(Vec::<String>::new());
+    let show = |text: &str| seen.lock().unwrap().push(text.to_string());
+    let text = Ollama::new(&url)
+        .unwrap()
+        .reply_stream("lokal", &mail(), "Projekt", "", &[], &show)
+        .await
+        .unwrap();
+    assert_eq!(text, "Guten Tag,\nich prüfe das.");
+    assert_eq!(*seen.lock().unwrap(), ["Guten ", "Guten Tag,\nich ", "Guten Tag,\nich prüfe das."]);
+    let calls = server.join().unwrap();
+    assert!(calls[1].contains("\"stream\":true") && calls[1].contains("Interne Nachfrage"));
+}
+
+/// Bricht der Strom vor dem Ende ab, gibt es keinen halben Entwurf.
+#[tokio::test]
+async fn reply_stream_without_end_is_an_error() {
+    let stream = json!({"message":{"content":"{\"antwort\":\"Guten"},"done":false}).to_string() + "\n";
+    let (url, server) = mock_bodies(vec![
+        ("200 OK", json!({"model_info":{"general.architecture":"local"}}).to_string()),
+        ("200 OK", stream),
+    ]);
+    let err = Ollama::new(&url)
+        .unwrap()
+        .reply_stream("lokal", &mail(), "", "", &[], &|_: &str| {})
+        .await
+        .unwrap_err();
+    assert!(err.contains("unvollständig"), "{err}");
     server.join().unwrap();
 }

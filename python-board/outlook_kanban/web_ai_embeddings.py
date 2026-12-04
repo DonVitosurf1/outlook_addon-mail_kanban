@@ -15,8 +15,10 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Lock
 
-from .embeddings import Vector, unit
 from .web_ai_local import LocalModel
+
+
+Vector = tuple[float, ...]
 
 
 _TEXT_LIMIT = 2200
@@ -25,6 +27,16 @@ _TOKEN = re.compile(r"[0-9a-fA-F]{64}")
 _DIMENSION_ERROR = "Dimensionen der Embeddings stimmen nicht überein."
 _PRUNE_LOCK = Lock()
 _LAST_PRUNE: dict[Path, float] = {}
+
+
+def unit(values: list | tuple) -> Vector:
+    """Validate and normalize an embedding before computing cosine similarity."""
+    if not isinstance(values, (list, tuple)) or not values or not all(type(x) in (int, float) for x in values):
+        raise ValueError("Ungültiger Embedding-Vektor")
+    norm = math.hypot(*values)
+    if not math.isfinite(norm) or not norm:
+        raise ValueError("Ungültige Vektorlänge")
+    return tuple(x / norm for x in values)
 
 
 def _multiply_and_sum(a: Vector, b: Vector) -> float:
@@ -114,7 +126,7 @@ class _VectorCache:
 
 class _Embeddings:
     def __init__(self, args: dict, cache: _VectorCache):
-        self.client = LocalModel(_field(args, "url", str))
+        self.client = LocalModel(_field(args, "url", str), shared=True)
         self.model = _field(args, "model", str)
         self.cache = cache
         self.client.local_metadata(self.model)

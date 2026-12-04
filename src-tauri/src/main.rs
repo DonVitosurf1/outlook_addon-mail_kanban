@@ -388,6 +388,8 @@ fn main() {
             ai::ai_folder_name,
             ai::ai_style,
             ai::ai_reply,
+            ai::ai_reply_start,
+            ai::ai_reply_poll,
             ai::ai_profile,
             ai::ai_centroid,
             ai::ai_holdout,

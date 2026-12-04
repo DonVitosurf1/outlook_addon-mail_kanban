@@ -27,8 +27,11 @@ window.__TAURI__={core:{invoke:async(name,args={})=>{
   if(name==='ai_model_info')return {parameters:8e9,loaded:true,gpu:1}
   if(name==='ai_analyze'){
     window.bench.push(args.mail.subject)
+    window.benchArgs=args
     const reply=/Raumplanung|Rückfrage|Teammeeting/.test(args.mail.subject)
-    return {zusammenfassung:'Kurz',antwort_noetig:reply,arten:[],ordner:null,frist:null,aufgaben:[]}
+    const ordner=/Raumplanung|Teammeeting/.test(args.mail.subject)?'/Organisation':/Wartung/.test(args.mail.subject)?'/IT':'/Labor/Einkauf'
+    const frist=/Teammeeting/.test(args.mail.subject)?'2026-11-27':null
+    return {zusammenfassung:'Kurz',antwort_noetig:reply,arten:[],ordner,frist,aufgaben:[]}
   }
   return '[]'
 }}}
@@ -52,7 +55,9 @@ if __name__ == '__main__':
                 dialog.get_by_role('button', name='Lokale KI', exact=True).click()
                 dialog.get_by_role('button', name='Modell testen').click()
                 status = dialog.locator('[role=status]').filter(has_text='Modelltest:')
-                expect(status).to_contain_text('Sehr gut · 6 von 6 Treffer · 6 gültig')
+                expect(status).to_contain_text('Sehr gut · 18 von 18 Treffer (Antwort 6/6, Frist 6/6, Ordner 6/6) · 6 gültig')
+                args = page.evaluate('window.benchArgs')
+                assert args['mail']['received'] == '2026-11-23T09:00:00' and len(args['folders']) == 3, args
                 subjects = page.evaluate('window.bench')
                 assert subjects == [
                     'Angebot Pipettenspitzen 200 µl', 'Raumplanung Q1', 'Wartungsfenster am Samstag',
@@ -64,4 +69,4 @@ if __name__ == '__main__':
                 browser.close()
         finally:
             server.shutdown()
-    print('OK – Modelltest bewertet sechs Beispielmails')
+    print('OK – Modelltest bewertet sechs Beispielmails nach Antwortbedarf, Frist und Ordner')

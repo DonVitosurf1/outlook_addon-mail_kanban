@@ -9,7 +9,8 @@ sha2 = "0.10"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 reqwest = { version = "0.13", default-features = false, features = ["json"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# preserve_order: Prompt-Felder in der Reihenfolge von ai_prompts.json senden, das Modell füllt sie in dieser Reihenfolge.
+serde_json = { version = "1", features = ["preserve_order"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

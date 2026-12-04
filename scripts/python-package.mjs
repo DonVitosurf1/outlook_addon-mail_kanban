@@ -5,7 +5,7 @@ export async function pythonFiles(){
   const modules=await readdir('python-board/outlook_kanban')
   const paths=['Mail-Board.cmd','Mail-Board-mit-Server.cmd','python-board/browser_board.py',
     'python-board/host.js','python-board/README.md','dist/index.html','dist/board.js','dist/board.css',
-    ...modules.filter(name=>name.endsWith('.py')).map(name=>'python-board/outlook_kanban/'+name)]
+    ...modules.filter(name=>name.endsWith('.py')||name==='ai_prompts.json').map(name=>'python-board/outlook_kanban/'+name)]
   return Object.fromEntries(await Promise.all(paths.map(async path=>[path,new Uint8Array(await readFile(path))])))
 }
 
