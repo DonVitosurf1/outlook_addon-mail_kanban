@@ -8,7 +8,7 @@ import { initCleanup, type CleanupOptions } from './cleanup'
 import { dueRoutines, isFocusCard, snapshot, type Routine } from './planning-logic'
 import { eventKeys, isEditable, shortcutBindings, shortcutFor, shortcuts, shortcutGroups } from './shortcuts'
 import { dueReasons, localDay, type ViewMail } from './views-logic'
-import {element, button} from './dom'
+import {element, button, outlookConnectionEntry} from './dom'
 export { snapshot }
 
 type Action = 'filed' | 'followed_up' | 'snoozed'
@@ -39,7 +39,7 @@ const help = () => [
   ['Was zeigt das Briefing?', 'Zahlen zu fälligen, wartenden und zu beantwortenden Mails, die seit der letzten beendeten Triage eingegangenen Mails sowie fällige Routinen und Checklistenpunkte. Beim ersten Mal gelten die letzten 24 Stunden als neu.'],
   ['Wie nehme ich Karten in den Fokus?', shortcutFor('focus')+' nimmt die markierten Karten in den Fokus oder wieder heraus. Dafür setzt das Board die Outlook-Kategorie „Fokus“. Sie bleibt beim Verschieben erhalten und ist mit Strg+Z rücknehmbar. Die Seitenleiste zeigt unter „Ansichten“ in der Ansicht „Fokus“ alle nicht erledigten Fokuskarten.'],
   ['Welche Datumsarten gibt es?', 'Wiedervorlage: '+dateTerms.wiedervorlage+' Nachfassen: '+dateTerms.nachfassen+' Frist: '+dateTerms.frist+' KI-Frist: '+dateTerms.kiFrist+' Beim Setzen auf „Warten“ schlägt das Board den Nachfasstermin vor: die Frist in der Mail, sonst die übliche Antwortzeit dieser Person aus den geladenen Mails, sonst die Tage aus den Einstellungen. „Nicht jetzt“ lässt die Mail ohne Termin.'],
-  ['Wie funktionieren Routinen?', 'Im Tab „Routinen“ legst du wiederkehrende Aufgaben an: täglich, werktags, wöchentlich oder monatlich. Eine Routine kann eine Ansicht wie die Warten-Hygiene öffnen. Eine verpasste Routine bleibt fällig, bis du sie abhakst.'],
+  ['Wie funktionieren Routinen?', 'Im Tab „Routinen“ legst du wiederkehrende Aufgaben an: täglich, werktags, wöchentlich oder monatlich. Eine Routine kann eine Ansicht wie „Wartende Mails prüfen“ öffnen. Eine verpasste Routine bleibt fällig, bis du sie abhakst.'],
   ['Was zeigt der Wochenkalender?', 'Der Tab „Kalender“ zeigt Nachfasstermine, Wiedervorlagen, KI-Fristen, Routinen und Checklistenpunkte einer Woche, Überfälliges gesammelt vorn. Ziehst du eine Mail auf einen Tag, erhält eine wartende Mail dort ihren Nachfasstermin und jede andere eine Wiedervorlage.'],
   ['Was ist ein Vorgang?', 'Ein Vorgang bündelt zusammengehörige Mails über die Outlook-Kategorie „Vorgang: Name“ und führt eine lokale Checkliste mit optionalen Terminen. Zuordnen lässt sich über das Kontextmenü einer Karte, Strg+K oder den Tab „Vorgänge“.'],
   ['Woher kommt der Vorgangsvorschlag?', 'Mit eingeschalteten Embeddings vergleicht das Board Mails ohne Vorgang mit den Mails deiner offenen Vorgänge. Passt eine Mail deutlich zu einem Vorgang, zeigt die Karte „Vorgang Name?“. Ein Klick ordnet sie zu und lässt sich mit Rückgängig zurücknehmen, mit „×“ lehnst du den Vorschlag ab. Die Ablehnung gilt für diesen Mailinhalt und diesen Vorgang, auch nach dem Verschieben. Strg+K bietet „Vorgangsvorschlag übernehmen“ für die markierte Karte. Ähnlichkeit und Abstand stellst du unter Einstellungen, Lernen ein. Im Beispielpostfach und ohne Embeddings gibt es keine Vorschläge.'],
@@ -156,15 +156,19 @@ export function initCockpit(options: Options) {
     input.oninput = filter
     filter()
     const again=button('Einführung erneut zeigen',()=>{dialog.close();showIntro()})
-    body.append(input,found,button('Tastenkürzel anzeigen',()=>open('shortcuts')),again)
+    body.append(input,found,actions(button('Tastenkürzel anzeigen',()=>open('shortcuts')),again))
   }
   function renderShortcuts() {
     title.textContent = 'Tastenkürzel'
     body.append(element('p','Mit ? öffnest du diese Übersicht jederzeit außerhalb von Eingabefeldern.'))
+    const jumps=element('nav');jumps.className='cockpit-actions';jumps.setAttribute('aria-label','Tastenkürzel nach Aufgabe')
+    body.append(jumps)
     for (const group of shortcutGroups) {
       const table = element('table')
       table.className = 'shortcut-table'
-      table.append(element('caption',group))
+      const caption=element('caption',group);caption.tabIndex=-1
+      jumps.append(button(group,()=>caption.focus()))
+      table.append(caption)
       const head = element('tr')
       for (const label of ['Taste','Wirkung']) { const th = element('th',label); th.scope = 'col'; head.append(th) }
       const thead = element('thead'); thead.append(head)
@@ -232,12 +236,13 @@ export function initCockpit(options: Options) {
       title.textContent = 'Heute dran'
       body.append(mailList(s.due, m => reasons(m).join(', ')))
     } else if (page === 'hygiene') {
-      title.textContent = 'Warten-Hygiene'
+      title.textContent = 'Wartende Mails prüfen'
       body.append(element('h3','Fällig · '+s.late.length),mailList(s.late),
         element('h3','Ohne Nachfassfrist · '+s.undated.length),mailList(s.undated))
     } else if (page === 'learning') {
       title.textContent='Ablage-Auswertung'
       renderLearningDashboard(body)
+      if(!options.isLive())body.append(outlookConnectionEntry(()=>dialog.close()))
     } else if (page === 'quality') {
       title.textContent='KI-Qualität'
       const report=qualityReport()
@@ -282,7 +287,7 @@ export function initCockpit(options: Options) {
       const {counts} = weeklyCounts(options.isLive())
       body.append(element('h3','Diese Woche'),element('p',
         'Abgelegt: '+counts.filed+' · Nachgefasst: '+counts.followed_up+' · Wiedervorlage gesetzt: '+counts.snoozed))
-      body.append(actions(go('Heute dran · '+s.due.length,'today'),go('Warten-Hygiene','hygiene'),link('Wochenkalender',options.openCalendar)))
+      body.append(actions(go('Heute dran · '+s.due.length,'today'),go('Wartende Mails prüfen','hygiene'),link('Wochenkalender',options.openCalendar)))
     } else {
       title.textContent = 'Start'
       const focusCount=options.getMails().filter(m=>isFocusCard(m,day)).length
@@ -308,7 +313,7 @@ export function initCockpit(options: Options) {
         row.lastElementChild?.setAttribute('aria-label',routine.title+' erledigt')
         body.append(row)
       }
-      const more=actions(go('Warten-Hygiene','hygiene'),go('Wochenblick','week'),go('Ablage-Auswertung','learning'),go('KI-Qualität','quality'),button('Posteingang aufräumen',()=>{dialog.close();void openCleanup()}))
+      const more=actions(go('Wartende Mails prüfen','hygiene'),go('Wochenblick','week'),go('Ablage-Auswertung','learning'),go('KI-Qualität','quality'),button('Posteingang aufräumen',()=>{dialog.close();void openCleanup()}))
       body.append(element('h3','Weitere Ansichten'),more)
       const startup=element('input');startup.type='checkbox';startup.checked=preference(launchKey)
       startup.onchange=()=>remember(launchKey,startup.checked)
@@ -342,7 +347,7 @@ export function initCockpit(options: Options) {
     const entries=(event as CustomEvent<{label:string;run:()=>void}[]>).detail
     if(!options.hasMailbox())return
     entries.push({label:'Wochenblick',run:()=>open('week')},{label:'Ablage-Auswertung',run:()=>open('learning')},{label:'KI-Qualität',run:()=>open('quality')},
-      {label:'Warten-Hygiene',run:()=>open('hygiene')},{label:'Posteingang aufräumen',run:()=>void openCleanup()})
+      {label:'Wartende Mails prüfen',run:()=>open('hygiene')},{label:'Posteingang aufräumen',run:()=>void openCleanup()})
   })
   document.addEventListener('mailboard:source-changed',()=>{
     page='start';body.replaceChildren()

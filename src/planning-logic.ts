@@ -78,7 +78,7 @@ export type Routine = {id:string; title:string; rhythm:Rhythm; weekday?:number; 
 export const rhythms:[Rhythm,string][] = [['daily','Täglich'],['weekdays','Werktags'],['weekly','Wöchentlich'],['monthly','Monatlich']]
 export const weekdayNames = ['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag']
 export const routineActions:[RoutineAction,string][] = [
-  ['','Keine Verknüpfung'],['triage','Morgen-Triage'],['hygiene','Warten-Hygiene'],['week','Wochenblick'],
+  ['','Keine Verknüpfung'],['triage','Morgen-Triage'],['hygiene','Wartende Mails prüfen'],['week','Wochenblick'],
   ['cleanup','Posteingang aufräumen'],['unanswered','Gesendet ohne Antwort'],['calendar','Wochenkalender'],['cases','Vorgänge'],
 ]
 

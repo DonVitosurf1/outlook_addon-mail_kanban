@@ -33,8 +33,9 @@ window.__TAURI__={core:{invoke:async(op,args)=>{
     return JSON.stringify({previous,previousSince:''})
   }
   if(op==='outlook_folders'){if(!window.connected)throw Error('Outlook ist geschlossen.');return JSON.stringify(folders)}
-  if(op==='outlook_batch')return
+  if(op==='outlook_batch'){window.batchActive=args.active;return}
   if(op==='project_move'||op==='project_rename'){
+    if(!window.batchActive)throw Error('Projektänderung außerhalb des bestätigten Schreibstapels')
     const f=folders[1],child=folders[3],to=folders.find(x=>x.id===(args.target||f.parentId))
     if(args.folder!==f.id || (op==='project_move' && args.source!==f.parentId)) throw Error('Veralteter Ordner')
     const previousParentId=f.parentId,previousName=f.name,name=args.name||f.name

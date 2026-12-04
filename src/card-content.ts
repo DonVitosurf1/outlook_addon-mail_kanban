@@ -39,7 +39,7 @@ export function cardRow(card:HTMLElement,kind:'flags'|'counters'){
   let row=parent.querySelector<HTMLElement>(':scope > .card-'+kind)
   if(!row){
     row=node('span','','card-'+kind)
-    if(kind==='flags')card.prepend(row);else parent.append(row)
+    parent.append(row)
   }
   return row
 }
@@ -68,24 +68,24 @@ function calendarDate(iso:string,now:Date){
 export function cardDates(mail:Mail,overdueDays:number,now=new Date()){
   const today=localDay(now)
   const due=dueReasons(mail,today,overdueDays)
-  const attention:string[]=[],scheduled:string[]=[]
+  const attention:string[]=[],dates:{day:string;text:string}[]=[]
   if(mail.replyEvidence)attention.push('Antwort von '+mail.replyEvidence.sender)
   else if(due.includes('Antwort ist da'))attention.push('Antwort eingegangen')
   if(mail.followUp){
     const date=calendarDate(mail.followUp,now)
     if(due.includes('Nachfassen'))attention.push(mail.followUp.slice(0,10)===today?'Heute nachfassen':'Nachfassen seit '+date+' fällig')
-    else scheduled.push('Nachfassen am '+date)
+    else dates.push({day:mail.followUp,text:'Nachfassen am '+date})
   }else if(due.includes('Überfällig'))attention.push('Nachfassen überfällig')
   if(mail.snoozeUntil){
     if(due.includes('Wiedervorlage'))attention.push('Heute zur Wiedervorlage')
-    else scheduled.push('Wiedervorlage am '+calendarDate(mail.snoozeUntil,now))
+    else dates.push({day:mail.snoozeUntil,text:'Wiedervorlage am '+calendarDate(mail.snoozeUntil,now)})
   }
   if(mail.deadline){
     const date=calendarDate(mail.deadline,now)
     if(due.includes('Frist'))attention.push(mail.deadline.slice(0,10)===today?'KI-Frist heute':'KI-Frist überschritten ('+date+')')
-    else scheduled.push('KI-Frist am '+date)
+    else dates.push({day:mail.deadline,text:'KI-Frist am '+date})
   }
-  return {attention,scheduled}
+  return {attention,scheduled:dates.sort((a,b)=>a.day.localeCompare(b.day)).map(d=>d.text)}
 }
 function vipList(config:Record<string,unknown>){
   if(Array.isArray(config.vip_senders))return config.vip_senders.filter((x):x is string=>typeof x==='string')
@@ -111,19 +111,17 @@ export function renderCardContent(card:HTMLElement, mail:Mail, config:Record<str
     author.append(separator,age)
   }
   card.append(subject,author)
+
+  const {attention,scheduled}=cardDates(mail,Number(config.overdue_days??5),now)
+  if(attention.length){const em=node('em',attention.join(' · '),'card-attention');em.title=dateHint(attention);card.append(em)}
+  const meta=[...scheduled]
+  if(mail.hasStatus===false)meta.push('Ohne Status')
+  if(meta.length){const em=node('em',meta.join(' · '));em.title=dateHint(scheduled);card.append(em)}
+
   if(mail.aiSummary && config.show_ai_summary!==false)card.append(node('small',mail.aiSummary))
   const preview=mail.body.slice(0,Number(config.preview_chars??160))
   if(config.compact_cards===false && preview)card.append(node('small',preview))
   else if(preview)card.title=preview
-
-  const {attention,scheduled}=cardDates(mail,Number(config.overdue_days??5),now)
-  if(attention.length){const em=node('em',attention.join(' · '),'card-attention');em.title=dateHint(attention);card.append(em)}
-  const meta=[]
-  if(mail.hasStatus===false)meta.push('Ohne Status')
-  meta.push(...scheduled)
-  if(meta.length){const em=node('em',meta.join(' · '));em.title=dateHint(scheduled);card.append(em)}
-
-  // Kennzeichen als Pillen über dem Betreff, wie die Prioritäten der Vorlage.
   const flags:HTMLElement[]=[]
   if(attention.length)flags.push(flag('Fällig','due',attention.join(' · ')))
   if(mail.needsReply && ['Offen','In Bearbeitung'].includes(mail.status))flags.push(flag('Antwort nötig','reply'))

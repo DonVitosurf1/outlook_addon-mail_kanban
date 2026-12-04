@@ -89,6 +89,8 @@ export function renderCaseSteps(host:HTMLElement,mail:StepMail,options:Options){
     if(progress.total){const count=make('span',progress.done+' von '+progress.total+' erledigt');count.className='case-step-count';head.append(count)}
     const list=make('ul');list.className='checklist'
     const pending=current.items.filter(item=>!item.done)
+    const next=pending[0]
+    if(next)titles.append(make('p','Als Nächstes: '+next.text+(next.due?' · fällig am '+new Date(next.due+'T00:00:00').toLocaleDateString('de-DE'):'')))
     if(!pending.length&&progress.total)list.append(make('li','Alles erledigt.'))
     for(const item of pending){
       const row=make('li')

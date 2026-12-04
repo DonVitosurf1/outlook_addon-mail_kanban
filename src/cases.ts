@@ -171,7 +171,7 @@ export function initCases(options:Options){
     const mails=options.getMails(),cases=allCases(mails)
     const title=make('h2','Vorgänge');title.id='casesTitle'
     const current=cases.find(c=>same(c.name,chosen))
-    const nav=make('nav');nav.className='case-list';nav.setAttribute('aria-label','Vorgänge')
+    const nav=make('nav');nav.className='case-list';nav.setAttribute('aria-label','Vorgang zur Bearbeitung auswählen')
     if(!cases.length)nav.append(make('p','Noch keine Vorgänge. Ein Vorgang bündelt Mails über die Kategorie „Vorgang: Name“ und führt eine Checkliste. Beispiel: „Umzug Labor 2“ mit den Punkten Angebot einholen, Termin abstimmen, Kisten packen.'))
     for(const c of cases){
       const p=caseProgress(c),count=caseMails(mails,c.name).length
@@ -180,7 +180,12 @@ export function initCases(options:Options){
       nav.append(item)
     }
     const layout=make('div');layout.className='case-layout'
-    const side=make('div');side.append(nav,newCaseForm())
+    const side=make('div');side.append(nav)
+    if(cases.length){
+      const create=make('details')
+      create.append(make('summary','Neuer Vorgang'),newCaseForm())
+      side.append(create)
+    }else side.append(newCaseForm())
     layout.append(side,current?detail(current,mails):make('p','Wähle links einen Vorgang oder lege einen neuen an.'))
     view.replaceChildren(title,layout,status)
   }
@@ -217,7 +222,12 @@ export function initCases(options:Options){
       finally{save.disabled=false}
     }
     picker.append(make('h2','Vorgang zuordnen'),form)
-    picker.addEventListener('close',()=>picker.remove(),{once:true})
+    const trigger=document.activeElement
+    picker.addEventListener('close',()=>{
+      picker.remove()
+      if(trigger instanceof HTMLElement&&trigger.isConnected&&trigger!==document.body)trigger.focus()
+      else document.getElementById('mail-'+ids[0])?.focus()
+    },{once:true})
     document.body.append(picker);picker.showModal()
     ;(choice.value?choice:name).focus()
   }

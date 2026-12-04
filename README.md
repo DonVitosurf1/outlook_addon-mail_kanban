@@ -4,8 +4,6 @@ Mail-Board ist eine eigenständige Windows-App für das tägliche Sichten, Nachv
 
 ![Das über Werkzeuge geöffnete Beispielpostfach mit 14 Mails in vier Statusspalten](docs/mail-board.png)
 
-[Zweitmonitoransicht mit denselben Beispielmails ansehen](docs/mail-board-zweitmonitor.png)
-
 ## Inhalt
 
 - [Unter Windows ausprobieren](#unter-windows-ausprobieren)
@@ -26,7 +24,7 @@ Mail-Board ist eine eigenständige Windows-App für das tägliche Sichten, Nachv
 1. [Windows-x64-ZIP herunterladen](https://github.com/DonVitosurf1/outlook_addon-mail_kanban/releases/latest/download/Mail-Board-Windows-x64.zip) und den **gesamten Inhalt** in einen beschreibbaren Ordner entpacken. GitHub baut das Paket bei jedem Push und jedem Pull Request automatisch. Ein Push auf `main` ersetzt das Release „aktuell“, der Download-Link zeigt also immer auf diesen Stand. App und Outlook-Helfer passen darin immer zusammen.
 2. **Mail-Board.exe** starten. Die App verbindet sich beim Start automatisch mit dem eingerichteten Profil in **klassischem Outlook für Windows**. Der mitgelieferte Outlook-Helfer muss neben der EXE liegen.
 3. Falls die Verbindung fehlschlägt, zeigt das leere Board den Grund an. Klassisches Outlook mit dem gewünschten Profil öffnen, eventuelle Outlook-Dialoge schließen und die Verbindung im Board erneut versuchen.
-4. Unter **Werkzeuge → Projektordner verwalten** einen vorhandenen Testordner als Board- und Lernziel wählen. Der Dialog heißt **Ordner und Steckbriefe**. Unter **Werkzeuge → Outlook und lokale KI** „Echte Mails verschieben erlauben“ einschalten. **Werkzeuge → Einrichtung** führt dieselben Entscheidungen als Schritte durch Ordnerwahl, Lernen und Posteingang; für eine einzelne Probe reicht der kürzere Weg über den Projektordner.
+4. Unter **Werkzeuge → Ordner und Steckbriefe** einen vorhandenen Testordner als Board- und Lernziel wählen. Unter **Werkzeuge → Outlook und lokale KI** „Echte Mails verschieben erlauben“ einschalten. **Werkzeuge → Einrichtung** führt dieselben Entscheidungen als Schritte durch Ordnerwahl, Lernen und Posteingang; für eine einzelne Probe reicht der kürzere Weg über den Projektordner.
 5. Eine entbehrliche Testmail mit einem zum Ordner passenden Betreff anklicken, **Ablagevorschlag ermitteln**, das Ziel prüfen und die Verschiebung bestätigen. In Outlook den Zielordner prüfen. Im Board **Aktualisieren**, dann **Strg+Z** drücken und in Outlook den Ursprungsordner prüfen.
 
 Der normale Start aus dem entpackten Ordner benötigt keine Administratorrechte, keinen Rust- oder Node-Dienst und keine Installation der App. Er setzt eine nutzbare **Microsoft Edge WebView2 Runtime** voraus. Für echte Mails benötigt der Helfer **klassisches Outlook für Windows** mit eingerichtetem Standardprofil und **.NET Framework 4.8**. Auf verwalteten Geräten gelten die lokalen Ausführungsrichtlinien für heruntergeladene Programme. Das neue Outlook für Windows stellt die verwendete COM-Schnittstelle nicht bereit.
@@ -40,11 +38,11 @@ Der normale Start aus dem entpackten Ordner benötigt keine Administratorrechte,
 - Über den **Stern neben einem Ordner** heftest du ihn oben in der Ordnerleiste an. Ein zweiter Klick löst ihn wieder. Jedes Postfach merkt sich seine angehefteten Ordner.
 - Öffne einen Outlook-Ordner und wähle **Ältere Mails laden**, um bis zu 50 weitere Nachrichten zu sehen. Weitere Klicks blättern im selben Ordner zurück. Beim erneuten Öffnen des Ordners gilt wieder das normale Zeitfenster.
 - In der Kürzelübersicht (**?**) kannst du die Tasten für **Wiedervorlage, Nachfassen, Fokus und Vorschau** ändern oder einzeln zurücksetzen.
-- Unten links wechselt **Bildschirmansicht** zwischen **Laptop** (kompakte Karten) und **Zweitmonitor** (größere Betreffzeilen und hervorgehobene fällige Aktionen). Die App merkt sich die Auswahl beim Schließen. In beiden Ansichten öffnen sich Filter, Sortierung und Gruppierung über **Ansicht** oberhalb der Register.
+- Unter **Werkzeuge → Outlook und lokale KI → Darstellung** lässt sich die **Board-Skalierung** zwischen 80 und 160 Prozent einstellen. Zusätzlich funktionieren **Strg+Plus**, **Strg+Minus** und **Strg+0**. In beiden Ansichten öffnen sich Filter, Sortierung und Gruppierung über **Ansicht** oberhalb der Register.
 - Die Seitenleiste **Ansichten** enthält unter anderem „Heute dran“, „Fokus“ und „Gesendet ohne Antwort“. **F** nimmt markierte Karten in den Fokus oder heraus (Outlook-Kategorie „Fokus“).
 - **F1** öffnet die Hilfe, **?** die Kürzelübersicht, **Strg+K** die Befehlspalette, **Strg+F** die Suche. **1–4** ändert den Status ausgewählter Karten. **Strg+Z** nimmt die letzte Aktion zurück.
 - **Strg+T** startet die Morgen-Triage direkt auf dem Board. Ein Banner mit Briefing führt durch „Heute dran“, „Offen durchgehen“ und „Rest parken“. Dieselbe Aktion liegt auf dem gelben Button oben rechts und unter **Start und Übersicht**.
-- **Start und Übersicht** unten links zeigt die Kennzahlen des Tages, fällige Routinen, den Wochenblick, die Warten-Hygiene, die Ablage-Auswertung und **Posteingang aufräumen**. **Strg+R** öffnet das Aufräumen direkt.
+- **Start und Übersicht** unten links zeigt die Kennzahlen des Tages, fällige Routinen, den Wochenblick, „Wartende Mails prüfen“, die Ablage-Auswertung und **Posteingang aufräumen**. **Strg+R** öffnet das Aufräumen direkt.
 - Die Tabs **Board · Kalender · Vorgänge · Routinen** wechseln zwischen dem Board, dem Wochenkalender, Vorgängen mit Checklisten und Routinen.
 
 Ausführliche Bedienung der Stufen 0.16 bis 0.20 steht in [Erweiterungen 0.16–0.20](docs/ERWEITERUNGEN.md).

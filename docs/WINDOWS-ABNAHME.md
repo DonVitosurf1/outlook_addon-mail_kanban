@@ -1,5 +1,34 @@
 # Abnahme im eigenen Windows-Profil
 
+## Live-Abnahme der nativen Nachrichtenfenster am 4. Dezember 2026
+
+Geprüft mit klassischem Outlook 16.0.0.20527 im angemeldeten Windows-Profil. Der lokale Python-Host des Mail-Boards hat das echte Postfach geladen. Als Ausgangsnachricht diente eine bereits gelesene Mail.
+
+| Prüfweg | Ergebnis |
+|---|---|
+| Mailkarte öffnen und „In Outlook öffnen“ wählen | Das native Nachrichtenfenster zeigte dieselbe Outlook-EntryID. Die Mail blieb gelesen. |
+| Antworten, allen antworten und weiterleiten | Alle drei Aktionen öffneten einen bearbeitbaren Outlook-Entwurf. Die Antwortfenster enthielten Empfänger, das Weiterleitungsfenster hatte ein leeres Empfängerfeld. |
+| Nachfassentwurf mit Textbaustein | Der gewählte Baustein stand im nativen Nachrichtentext. Geprüft mit vereinheitlichten Leerzeichen und Zeilenumbrüchen. |
+| Neue Mail über den Board-Befehl für Entwürfe | Das native Fenster enthielt den Prüfbetreff und den Prüftext. Das Empfängerfeld war leer. Das Betrefffeld war im Windows-Barrierefreiheitsbaum erreichbar. |
+| Anderen Zielordner wählen und abbrechen | Der Dialog nannte das gewählte Ziel. „Abbrechen“ hatte den Tastaturfokus. Nach dem Abbruch zeigten Board und Outlook wieder den ursprünglichen Ordner. |
+
+Alle Testentwürfe dieses Fenstertests wurden verworfen. Am Ende waren wie vor dem Test null Nachrichtenfenster geöffnet.
+
+## Live-Abnahme von Verschieben, Rückgängig und Projektänderungen am 4. Dezember 2026
+
+Im Standardpostfach wurde ausschließlich der Testbereich „Mail-Board Abnahme 20261204-164411“ bearbeitet. Zwei unversendete Testmails lagen zu Beginn in „Quelle“ und „Projekt“. Die Bedienung erfolgte im Board, die unabhängige Kontrolle direkt über das Outlook-Objektmodell.
+
+| Aktion im Board | Bestätigter Zustand in Outlook |
+|---|---|
+| Testmail von „Quelle“ nach „Ziel“ verschieben und bestätigen | Quelle leer, genau eine Testmail im Ziel. |
+| Mail-Verschiebung rückgängig machen | Dieselbe Testnachricht wieder in „Quelle“, Ziel leer. |
+| Unterordner anlegen und Projekt umbenennen | Neuer Projektname sichtbar. Testnachricht und Unterordner gehörten weiterhin zum Projekt. |
+| Projekt abschließen | Projekt unter „_Abgeschlossen“ mit Testnachricht und Unterordner. |
+| Abgeschlossenes Projekt wieder öffnen | Projekt samt Inhalt wieder im ursprünglichen Testbereich. |
+| Abschluss und Umbenennung nacheinander zurücknehmen | Projekt zurück am ursprünglichen Ort, anschließend wieder mit dem ursprünglichen Namen. |
+
+Beim ersten Versuch verweigerte der Python-Host die bestätigte Umbenennung, weil der Dialog keinen Schreibstapel eröffnet hatte. Anlegen und Umbenennen verwenden jetzt die gemeinsamen Schreibfunktionen. Der Dialog gibt seine Bedienelemente erst nach Abschluss des laufenden Auftrags wieder frei. Die anschließende Live-Prüfung bestand. Nach der Abnahme wurde der Testordner mit beiden Testmails in „Gelöschte Elemente“ verschoben. Dort wurde der Inhalt kontrolliert. Am ursprünglichen Ort war der Ordner entfernt.
+
 Die Prüfliste gilt für Mail-Board 0.2.2 und klassisches Outlook für Windows. Im eingerichteten Profil zwei Testordner, ein entbehrliches Projekt und mehrere entbehrliche Mails verwenden. Nach Schreibaktionen auch den tatsächlichen Zustand in Outlook prüfen. Für Rückmeldungen Paketversion, Windows- und Outlook-Version sowie gegebenenfalls den Wortlaut der Meldung angeben.
 
 | Erledigt | Ablauf | Erwartetes Ergebnis |
@@ -15,7 +44,7 @@ Die Prüfliste gilt für Mail-Board 0.2.2 und klassisches Outlook für Windows. 
 | ☐ | Eine wartende Nachricht beantworten lassen, Gesendet ohne Antwort und Warten-Hygiene öffnen. Einen Nachfassentwurf erstellen. | Eine passende Antwort wird zugeordnet. Der Entwurf ist in Outlook editierbar und wird erst durch den eigenen Versand verschickt. |
 | ☐ | Outlook schließen oder mit einem modalen Dialog beschäftigen. Board aktualisieren, Outlook wieder öffnen bzw. Dialog schließen und erneut laden. | Das Board bleibt bedienbar, erklärt den Fehler und lädt anschließend ohne Neustart. |
 | ☐ | Falls vorhanden, lokale KI mit laufendem Ollama testen, danach den Dienst beenden. | Auswertung oder Entwurf erscheint bei verfügbarem Modell. Das Board bleibt bei Ausfall für die manuelle Arbeit bedienbar. |
-| ☐ | Unten links von Laptop auf Zweitmonitor wechseln, neu starten und anschließend wieder auf Laptop wechseln. Das Fenster verkleinern und lange Betreffzeilen lesen. | Die zuletzt gewählte Bildschirmansicht bleibt nach dem Neustart aktiv. Die Zweitmonitoransicht vergrößert den Betreff. Fällige Aktionen sind in beiden Ansichten hervorgehoben. Suche, Fokusmarkierungen und horizontales Scrollen bleiben erreichbar. |
+| ☐ | Unter **Einstellungen → Darstellung** die Board-Skalierung ändern, neu starten und lange Betreffzeilen lesen. Zusätzlich Strg+Plus, Strg+Minus und Strg+0 prüfen. | Die zuletzt gewählte Prozentzahl bleibt nach dem Neustart aktiv. Suche, Fokusmarkierungen und horizontales Scrollen bleiben erreichbar. |
 | ☐ | Auf dem zweiten Monitor schließen, neu starten, erneut schließen und den Monitor trennen. | Größe und Position werden wiederhergestellt. Mit nur einem Monitor bleibt das Fenster erreichbar. |
 | ☐ | Während einer bestätigten Sammeländerung auf das Fenster-X klicken und anschließend in Outlook prüfen. | Der Fenstertitel meldet die laufende Änderung. Die App schließt nach Abschluss des Stapels. |
 | ☐ | Sicherungs-ZIP aus den lokalen Daten exportieren und eine Kopie importieren. | Vorherige Einstellungen können zurückgeholt werden. Der Import löst keine Postfachoperation aus. |

@@ -11,7 +11,7 @@
 - **Postfachänderungen** (Verschieben, Kategorien, Status, Ordner anlegen, umbenennen, verschieben) brauchen eine Bestätigung mit Zielliste. Sie laufen im Outlook-Modus als Undo-Schritt über `LiveBoard`/`writeBatch` bzw. die Projekt-Rücknahme in `src/projects.ts`, im Beispielpostfach über `demoUndo`. Nichts wird gelöscht.
 - **Beispielpostfach** (`mailbox==='demo'`): keine Modellaufrufe. Planungsdaten liegen nur im Speicher (`useSamplePlanning`), Einstellungen im Beispielmodus (`useSampleSettings`).
 - **Bedienbarkeit:** alles per Tastatur bedienbar, sichtbarer Fokus, passende ARIA-Rollen. Daten werden als `textContent` gerendert, nie als `innerHTML`.
-- **Gestaltung:** nach `DESIGN.md` (Tokens `--accent`, `--accent-ink`, `--sun`, `--soft`, `--radius-panel` …). Styles gehören nach `board.css`. Die Dichte richtet sich nach `[data-display-profile]`.
+- **Gestaltung:** nach `DESIGN.md` (Tokens `--accent`, `--accent-ink`, `--sun`, `--soft`, `--radius-panel` …). Styles gehören nach `board.css`. Die Board-Dichte lässt sich über die prozentuale Skalierung in den Einstellungen anpassen.
 - **Tests:** Alle bestehenden Tests bleiben grün. Neue Logik bekommt Unit-Tests (`tests/*.test.ts`, Node-Test, laufen über `npm test`). Neue Oberfläche bekommt einen Browser-Smoke-Test (`tests/*-smoke.py`, Playwright, Muster wie `tests/planning-smoke.py`). Befehle:
   - `npm run build` (TypeScript-Prüfung und Bundle) und `npm test`
   - Smoke-Tests: `CHROMIUM=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome PATH=/tmp/claude-0/-home-user-outlook-addon-mail-kanban/07ce7d33-19c4-52d7-be66-bad34ad28813/scratchpad/bin:$PATH python3 tests/<name>-smoke.py` (vorher `npm run build`)

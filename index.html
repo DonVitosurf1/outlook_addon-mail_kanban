@@ -16,14 +16,7 @@
       <section><h2>Ordner</h2><nav id="folders" aria-label="Ordner"></nav></section>
       <div id="sideActions"></div>
     </div>
-    <label class="display-profile">
-      Bildschirmansicht
-      <select id="displayProfile">
-        <option value="laptop">Laptop</option>
-        <option value="monitor">Zweitmonitor</option>
-      </select>
-    </label>
-    <label class="display-profile">
+    <label class="theme-setting">
       Farbschema
       <select id="themeSelect">
         <option value="system">Wie System</option>
@@ -54,7 +47,7 @@
           <div class="tools-panel">
             <button id="paletteTrigger" aria-keyshortcuts="Control+K">Befehl suchen (Strg+K)</button>
             <button id="openSettings">Outlook und lokale KI</button>
-            <button hidden id="projectTools">Projektordner verwalten</button>
+            <button hidden id="projectTools">Ordner und Steckbriefe</button>
             <button id="setupOpen">Einrichtung</button>
             <button id="dataSettings">Lokale Daten und Textbausteine</button>
             <button id="backDemo">Beispielpostfach öffnen</button>
@@ -65,7 +58,7 @@
     </header>
 
     <div class="board-heading">
-      <div class="board-title"><h1 id="title">Outlook-Postfach</h1><p id="summary" aria-live="polite"></p><button id="showIndividual" type="button" hidden>Alle einzeln anzeigen</button></div>
+      <div class="board-title"><h1 id="title">Outlook-Postfach</h1><span id="mailContext" hidden>Outlook-Postfach</span><p id="summary" aria-live="polite"></p><button id="showIndividual" type="button" hidden>Alle einzeln anzeigen</button></div>
       <span class="selection-count" id="selectionCount" aria-live="polite"></span>
       <div id="folderHistory" hidden>
         <button type="button" id="loadOlder">Ältere Mails laden</button>
@@ -75,8 +68,9 @@
     </div>
     <div class="view-bar">
       <div id="viewTabs" class="view-tabs" role="tablist" aria-label="Ansichten"></div>
+      <label id="laneJump" hidden>Status <select id="laneTarget" aria-controls="board"></select></label>
       <details id="viewMenu" hidden>
-        <summary>Ansicht<span id="activeViewCount"></span></summary>
+        <summary>Filtern und gruppieren<span id="activeViewCount"></span></summary>
         <div id="viewControls" role="group" aria-label="Ansicht und Filter"></div>
       </details>
     </div>
@@ -144,7 +138,7 @@
     <section class="ai-section" aria-label="Ablagevorschlag">
       <button id="suggestFolder">Ablagevorschlag ermitteln</button>
       <p id="suggestionResult" role="status"></p>
-      <button id="applySuggestion" hidden>Vorschlag übernehmen …</button>
+      <div class="action-row"><button id="applySuggestion" hidden>Vorschlag übernehmen …</button></div>
     </section>
     <section id="caseSteps" class="case-steps" aria-label="Vorgangsschritte" hidden></section>
     <section id="tasks" class="mail-tasks" aria-label="Aufgaben" hidden></section>

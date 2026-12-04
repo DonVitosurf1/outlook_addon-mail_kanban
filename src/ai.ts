@@ -962,7 +962,9 @@ export function renderAnalysis(container:HTMLElement, mail:AiMail, folders:strin
       types.append(apply)
     }
   }
-  container.append(button,feedback,votes,types)
+  const details=document.createElement('details'),summary=document.createElement('summary')
+  summary.textContent='Lokale KI-Analyse';details.append(summary,button,feedback,votes,types)
+  container.append(details)
   const cached=lookupAnalysis(mail)
   if(cached)show(cached)
   const run=async()=>{
@@ -981,6 +983,7 @@ export function renderAnalysis(container:HTMLElement, mail:AiMail, folders:strin
   // Ältere Analysen kennen keine Aufgaben. Beim Öffnen der Details werden sie einmal neu berechnet.
   if(cached&&!Array.isArray(cached.aufgaben))void run()
   if(openDraft){
+    const draftFeedback=document.createElement('p');draftFeedback.setAttribute('role','status')
     const order=document.createElement('label')
     order.textContent='Was möchtest du antworten?'
     const instruction=document.createElement('textarea')
@@ -998,14 +1001,13 @@ export function renderAnalysis(container:HTMLElement, mail:AiMail, folders:strin
       draft.value=ready.text;draft.hidden=false;open.hidden=false
       generated={text:ready.text,model:ready.model}
       generate.textContent='Antwortentwurf neu erstellen'
-      if(!feedback.textContent)feedback.textContent='Antwortentwurf steht bereit. Prüfen und bei Bedarf bearbeiten.'
-      else feedback.textContent+=' Antwortentwurf steht bereit.'
+      draftFeedback.textContent='Antwortentwurf steht bereit. Prüfen und bei Bedarf bearbeiten.'
     }
     generate.onclick=async()=>{
       if(!current(epoch))return
       const original=draft.value,wasHidden=draft.hidden,requested=instruction.value
       instruction.readOnly=true
-      generate.disabled=true;draft.readOnly=true;open.disabled=true;controls.disabled=true; feedback.textContent='Antwortvorschlag wird erstellt …'
+      generate.disabled=true;draft.readOnly=true;open.disabled=true;controls.disabled=true; draftFeedback.textContent='Antwortvorschlag wird erstellt …'
       try{
         const key=mail.folderPath||mail.folder||''
         const profiles=getLegacyProfiles(), model=await activeModel(cfg,'reply')
@@ -1017,8 +1019,8 @@ export function renderAnalysis(container:HTMLElement, mail:AiMail, folders:strin
         instruction.value=''
         generated={text:draft.value,model}
         const next=revisionControls(draft,runMailAction,setRevising);controls.replaceWith(next);controls=next
-        draft.hidden=false;open.hidden=false;feedback.textContent='Antwortvorschlag prüfen und bei Bedarf bearbeiten.'
-      }catch(error){draft.value=original;draft.hidden=wasHidden;feedback.textContent=String(error)}
+        draft.hidden=false;open.hidden=false;draftFeedback.textContent='Antwortvorschlag prüfen und bei Bedarf bearbeiten.'
+      }catch(error){draft.value=original;draft.hidden=wasHidden;draftFeedback.textContent=String(error)}
       finally{instruction.readOnly=false;generate.disabled=false;draft.readOnly=false;open.disabled=false;controls.disabled=false}
     }
     open.onclick=async()=>{
@@ -1028,10 +1030,10 @@ export function renderAnalysis(container:HTMLElement, mail:AiMail, folders:strin
         const text=draft.value
         const opened=await openDraft(text)
         if(opened!==false&&generated&&current(epoch)){countDraft(generated.model,generated.text,text);generated=undefined}
-      }catch(error){feedback.textContent=String(error)}
+      }catch(error){draftFeedback.textContent=String(error)}
       finally{open.disabled=false}
     }
-    container.append(order,generate,draft,controls,open)
+    container.append(order,generate,draftFeedback,draft,controls,open)
   }
 }
 let learningFolders:(()=>Folder[])|undefined
@@ -1417,6 +1419,9 @@ function renderLiveAiSettings(container:HTMLElement,getTrainingFolders?:()=>Fold
   section.append(advice,adviceStatus)
   const learnSection=document.createElement('div')
   const autoLearn=bool('Lernordner stündlich aktualisieren',cfg.autoLearn,'Liest die Lernordner jede Stunde neu ein.',learnSection)
+  autoLearn.onchange=()=>{
+    if(current(epoch))localStorage.setItem(settingsKey,JSON.stringify({...stored(settingsKey),autoLearn:autoLearn.checked}))
+  }
   const trainingState=document.createElement('p');trainingState.id='aiTrainingState';trainingState.setAttribute('role','status')
   trainingState.textContent=lastTraining;learnSection.append(trainingState)
   const auto=bool('Geladene Outlook-Mails im Hintergrund analysieren',cfg.auto,'Analysiert geladene Mails nacheinander mit dem Sprachmodell. Belastet Rechner und Grafikkarte, solange sie läuft.')

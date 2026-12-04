@@ -1,4 +1,4 @@
-import {button, element} from './dom'
+import {actionRow, button, element} from './dom'
 import type {Case, CaseItem} from './planning-logic'
 
 export type Action = 'revise'|'compose'|'translate'|'findings'
@@ -36,9 +36,9 @@ export function revisionControls(editor:HTMLTextAreaElement,run:RunAction,busy:(
     }catch(error){status.textContent=String(error)}
     finally{box.disabled=false;busy(false)}
   }
-  box.append(element('legend','Entwurf überarbeiten'),button('Kürzen',()=>void apply('Kürze den Text.')),
-    button('Nur Rechtschreibung',()=>void apply('Korrigiere ausschließlich Rechtschreibung und Zeichensetzung.')),
-    instruction,button('Anwenden',()=>void apply(instruction.value)),undo,status)
+  box.append(element('legend','Entwurf überarbeiten'),actionRow(button('Kürzen',()=>void apply('Kürze den Text.')),
+    button('Nur Rechtschreibung',()=>void apply('Korrigiere ausschließlich Rechtschreibung und Zeichensetzung.'))),
+    actionRow(instruction,button('Anwenden',()=>void apply(instruction.value)),undo),status)
   return box
 }
 
@@ -60,7 +60,7 @@ export function caseDraft(row:HTMLElement,entry:Case,item:CaseItem,run:RunAction
       const source=JSON.stringify({vorgang:entry.name,notiz:entry.note||'',empfänger:to,betreff:subject,frist:item.due||''})
       const text=answerText(await run('compose',source))
       if(!row.isConnected)return
-      editor.value=text;area.append(editor,open,button('Vorschau schließen',()=>{area.remove();caseDraft(row,entry,item,run,compose)}));suggest.hidden=true;status.textContent=''
+      editor.value=text;area.append(editor,actionRow(open,button('Vorschau schließen',()=>{area.remove();caseDraft(row,entry,item,run,compose)})));suggest.hidden=true;status.textContent=''
     }catch(error){delete area.dataset.caseDraftOpen;status.textContent=String(error)}
     finally{suggest.disabled=false}
   })
@@ -110,5 +110,5 @@ export function readerActions(host:HTMLElement,body:HTMLElement,preview:string,f
     else void perform('translate')
   })
   const check=button('Auffälligkeiten zeigen',()=>void perform('findings'))
-  host.replaceChildren(translate,check,translationScope,status,results)
+  host.replaceChildren(actionRow(translate,check),translationScope,status,results)
 }

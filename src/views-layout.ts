@@ -21,13 +21,6 @@ export class BoardLayout{
     this.preview.setAttribute('aria-label','Kurzvorschau');this.preview.setAttribute('aria-live','polite')
     const close=action('Schließen',()=>this.hide())
     this.preview.append(this.title,this.from,this.body,close);document.body.append(this.preview)
-    const profile = document.querySelector<HTMLSelectElement>('#displayProfile')!
-    profile.value = saved('display-profile') === 'monitor' ? 'monitor' : 'laptop'
-    document.body.dataset.displayProfile = profile.value
-    profile.addEventListener('change', () => {
-      document.body.dataset.displayProfile = profile.value
-      store('display-profile', profile.value)
-    })
     this.resizeControl()
   }
   private hint(text:string,key:string){

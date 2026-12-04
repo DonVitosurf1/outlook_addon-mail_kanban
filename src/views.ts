@@ -135,8 +135,8 @@ export class BoardViews {
       const ids=[...this.selected],first=this.byId.get(ids[0])
       if(!first)return
       for(const state of statuses)entries.push({label:'Status für Auswahl: '+state,run:()=>void this.perform(()=>this.api.changeStatus(ids,state))})
-      if(this.api.toggleFocus)entries.push({label:'Fokus für Auswahl umschalten ('+shortcutFor('focus')+')',run:()=>void this.perform(()=>this.api.toggleFocus!(ids))})
-      if(this.api.assignCase)entries.push({label:'Auswahl einem Vorgang zuordnen',run:()=>this.api.assignCase!(ids)})
+      if(this.api.toggleFocus)entries.push({label:'Fokus ('+shortcutFor('focus')+')',run:()=>void this.perform(()=>this.api.toggleFocus!(ids))})
+      if(this.api.assignCase)entries.push({label:'Vorgang zuordnen …',run:()=>this.api.assignCase!(ids)})
       if(ids.length!==1)return
       entries.push({label:'Vorschau ('+shortcutFor('preview')+')',run:()=>this.togglePreview(first.id)})
       if(this.api.acceptSuggestion)entries.push({label:'Ablagevorschlag prüfen',run:()=>void this.perform(()=>this.api.acceptSuggestion!(first.id))})
@@ -475,7 +475,7 @@ export class BoardViews {
       }
       if(this.api.setTags)add('Ordnen','Kategorien bearbeiten',()=>this.editField(first,'tags'))
     }
-    if(this.api.toggleFocus)add('Planen','Fokus umschalten',()=>this.api.toggleFocus!(ids),'focus')
+    if(this.api.toggleFocus)add('Planen','Fokus',()=>this.api.toggleFocus!(ids),'focus')
     if(this.api.assignCase)add('Ordnen','Vorgang zuordnen …',()=>this.api.assignCase!(ids))
     const caseHint=one?this.api.caseSuggestion?.(first.id):undefined
     if(caseHint){
@@ -542,7 +542,7 @@ export class BoardViews {
     if(input instanceof HTMLInputElement)input.type='date'
     input.value=field==='tags'?mail.tags.join('\n'):isDate?(mail[field as Field]||'').slice(0,10):mail.note||''
     label.append(input);form.append(element('p',mail.subject),label)
-    if(field==='followUp'||field==='snoozeUntil'){const hint=element('p',field==='followUp'?dateTerms.nachfassen:dateTerms.wiedervorlage);hint.className='field-hint';input.setAttribute('aria-describedby','dateHint');hint.id='dateHint';form.append(hint)}
+    if(field==='followUp'||field==='snoozeUntil'){const hint=element('p',(field==='followUp'?dateTerms.nachfassen:dateTerms.wiedervorlage)+' Speichern setzt den Termin auf der Karte.');hint.className='field-hint';input.setAttribute('aria-describedby','dateHint');hint.id='dateHint';form.append(hint)}
     if(field==='tags'){
       const names=[...new Set([...this.categories,...this.all.flatMap(m=>m.tags)])].sort((a,b)=>a.localeCompare(b,'de'))
       if(names.length){
@@ -567,8 +567,10 @@ export class BoardViews {
       }
     }
     if(isDate){
+      const shortcuts=element('div','','action-row')
+      form.append(shortcuts)
       for(const [caption,offset] of [['Nächster Werktag',1],['In einer Woche',7]] as const){
-        form.append(button(caption,()=>{
+        shortcuts.append(button(caption,()=>{
           const date=new Date();date.setDate(date.getDate()+offset)
           if(offset===1)while([0,6].includes(date.getDay()))date.setDate(date.getDate()+1)
           input.value=localDay(date)
@@ -588,7 +590,11 @@ export class BoardViews {
         dialog.close()
       }catch(error){err.textContent=String(error)}finally{save.disabled=false}
     }
-    if(returnTo)dialog.addEventListener('close',()=>returnTo.focus(),{once:true})
+    const trigger=returnTo??document.activeElement
+    dialog.addEventListener('close',()=>{
+      if(trigger instanceof HTMLElement&&trigger.isConnected&&trigger!==document.body)trigger.focus()
+      else document.getElementById('mail-'+mail.id)?.focus()
+    },{once:true})
     dialog.showModal();input.focus()
   }
   editVip(){
@@ -600,6 +606,8 @@ export class BoardViews {
     dialog.showModal();input.focus()
   }
   private changeZoom(offset:number){this.zoom=offset?this.zoom+offset:100;this.applyZoom();remember('zoom',String(this.zoom))}
+  getZoom(){return this.zoom}
+  setZoom(value:number){this.zoom=value;this.applyZoom();remember('zoom',String(this.zoom))}
   private applyZoom(){
     if(!Number.isFinite(this.zoom))this.zoom=100
     this.zoom=Math.min(160,Math.max(80,this.zoom))

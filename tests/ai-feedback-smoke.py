@@ -20,7 +20,7 @@ class Quiet(SimpleHTTPRequestHandler):
 
 LIVE = """
 localStorage.setItem('kanban-board-options-v1', JSON.stringify({poll_seconds:0,project_folders:['Labor','Einkauf'],allow_move:true}))
-localStorage.setItem('outlook-kanban-ai-settings-v1',JSON.stringify({enabled:true,auto:true,model:'hinter'}))
+localStorage.setItem('outlook-kanban-ai-settings-v1',JSON.stringify({enabled:true,auto:true,draftAhead:false,model:'hinter'}))
 localStorage.setItem('outlook-kanban-ai-rules-v1',JSON.stringify({items:[{match:'domain:labor.de',folder:'Labor'}]}))
 const folders=[{id:'01',name:'Posteingang',path:'',isInbox:true},{id:'02',name:'Labor',path:'Labor'},{id:'03',name:'Einkauf',path:'Einkauf'}]
 window.store=[
@@ -64,6 +64,7 @@ def live(browser, base):
     page.locator('#loadInbox').click()
     expect(page.locator('#mail-a1')).to_contain_text('Neue Messwerte')
     page.locator('#mail-a1').click()
+    page.locator('#analysis summary').click()
 
     # „passt nicht“ zählt, ein zweiter Klick nimmt die Stimme zurück.
     wrong = page.get_by_role('button', name='Zusammenfassung passt nicht')
@@ -112,6 +113,7 @@ def live(browser, base):
     # Ohne erkannte Frist fehlen die Knöpfe zur Frist.
     page.keyboard.press('Escape')
     page.locator('#mail-a3').click()
+    page.locator('#analysis summary').click()
     expect(page.get_by_role('group', name='Rückmeldung: Zusammenfassung')).to_be_visible()
     expect(page.get_by_role('group', name='Rückmeldung: Frist')).to_have_count(0)
 

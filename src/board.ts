@@ -399,6 +399,7 @@ function askFollowUp(rows:{mail:Mail;suggestion:FollowSuggestion}[]){
       const label=tag('label','Nachfassen am ')
       input=document.createElement('input');input.type='date';input.value=row.suggestion.day;input.required=true
       label.append(input);dialog.append(text,label)
+      if(rows.length>1)dialog.append(tag('p',rows.map(r=>r.mail.subject||'(ohne Betreff)').join(' · ')))
     }else{
       const list=document.createElement('ul')
       for(const row of rows){
@@ -471,6 +472,11 @@ async function applyChange(ids:string[],action:Mutation):Promise<ChangeOutcome> 
     if(moving.length)question=label+' nach „'+(dest!.path||dest!.name)+'“ verschieben'+(action.status?' und auf „'+action.status+'“ setzen':'')+'?'
     if(archiving.length)question=label+' als erledigt markieren und '+archiving.length+' aus dem Posteingang nach „'+archive!.path+'“ archivieren?'
     const needsAllow=isLive() && !mayMove() && (moving.length>0 || archiving.length>0)
+    if(moving.length){
+      const sources=[...new Set(moving.map(m=>folders.find(f=>f.id===m.folderId)?.path||m.folder).filter(Boolean))]
+      if(sources.length)question+=' Ausgangsordner: '+sources.join(', ')+'.'
+    }
+    if(isLive()&&question)question+=' Die Änderung erfolgt im verbundenen Postfach.'
     if(needsAllow)question='Das Board darf noch keine Mails in Outlook verschieben. Jetzt erlauben und '+question
     if(isLive() && question && !await confirmMove(question,needsAllow?'Erlauben und verschieben':'Verschieben')) {
       if(selected)fillDetail(selected)
@@ -897,7 +903,16 @@ function fillDetail(mail:Mail) {
     if(typeof data?.text!=='string')throw new Error('Nachrichtentext fehlt.')
     return data.text
   },()=>version===suggestionVersion&&dialog.open&&isLive(),runMailAction)
-  el('attachments').replaceChildren(...(mail.attachments.length?[tag('strong','Anhänge'),...mail.attachments.map(name=>tag('span',name))]:[]))
+  const files=el('attachments')
+  files.replaceChildren()
+  if(mail.attachments.length){
+    const list=tag('ul','');list.append(...mail.attachments.map(name=>tag('li',name)))
+    files.append(tag('strong','Anhänge'),list)
+    if(isLive()){
+      const open=tag('button','Anhänge in Outlook ansehen')
+      open.onclick=()=>void openOriginal(mail);files.append(open)
+    }
+  }
   el<HTMLSelectElement>('status').value=mail.status
   el<HTMLSelectElement>('folder').value=mail.folderId||mail.folder
   el('replyActions').hidden=!isLive()
@@ -989,7 +1004,8 @@ function renderFolderNav(focusPin?:string) {
   const choices=[{id:'',path:'Alle Mails',name:'Alle Mails'},
     ...folders.filter(f=>pins.has(f.id)),...folders.filter(f=>!pins.has(f.id))]
   for(const f of choices) {
-    const btn=tag('button',f.path||f.name)
+    const btn=tag('button',''),name=tag('span',f.path||f.name)
+    name.className='folder-name';btn.append(name)
     btn.dataset.folderId=f.id
     btn.title=btn.textContent||f.path
     if(!isLive() || !scope || scope===f.id)btn.append(tag('b',String(mails.filter(m=>!f.id||(isLive()?m.folderId:m.folder)===f.id).length)))
@@ -1037,7 +1053,8 @@ function render(keepReadingCard=false) {
   calendarView?.refresh()
   views.sync(mails)
   const visible=views.filter(mails.filter(m=>(isLive()||!scope||m.folder===scope)&&(semantic?.active()?semantic.matches(m):matchesQuery(m,search.value))))
-  el('title').textContent=!hasMailbox()?'Outlook-Postfach':isLive()?(activeTransport==='server-demo'?'Beispielpostfach · ':'Outlook · ')+(scope==='__backlog'?'Aufräumen':folders.find(f=>f.id===scope)?.name||'Alle Mails'):scope||'Alle Mails'
+  el('mailContext').textContent=!hasMailbox()?'Outlook-Postfach':isLive()?(activeTransport==='server-demo'?'Beispielpostfach · ':'Outlook · ')+(scope==='__backlog'?'Aufräumen':folders.find(f=>f.id===scope)?.name||'Alle Mails'):scope||'Alle Mails'
+  if(currentView()==='board')el('title').textContent=el('mailContext').textContent
   semantic?.sync()
   el('summary').textContent=!hasMailbox()?'':views.summary(visible.length,mails.length,search.value,scope==='__backlog'?'Aufräumen':folders.find(f=>f.id===scope)?.name||scope)+(semantic?.hint()?' · '+semantic.hint():'')
   if(!hasMailbox())el('showIndividual').hidden=true
@@ -1048,9 +1065,12 @@ function render(keepReadingCard=false) {
   const suggest=config.suggestions===false?undefined:trustedFolderBatch(learnerFolders().map(f=>f.path))
   const caseStates:CaseState[]=allCases(mails).filter(c=>!c.closed).map(c=>({name:c.name,tag:caseTag(c.name),...caseProgress(c)}))
   const card=(m:Mail)=>makeCard(m,config,(isLive()?isInInbox(m):m.folder==='Posteingang')?suggest?.(m)?.folder:undefined,caseStates)
+  const target=el<HTMLSelectElement>('laneTarget')
+  target.replaceChildren(new Option('Spalte wählen …',''))
   for(const status of states) {
     const lane=tag('section','');lane.className='lane';applyLaneColor(lane,status)
     const matches=visible.filter(m=>m.status===status)
+    target.add(new Option(status+' · '+matches.length,status))
     const heading=tag('h3','');heading.setAttribute('aria-level','2');heading.append(tag('span',status),tag('b',String(matches.length)))
     lane.append(heading,...views.cards(matches,card,status))
     if(!matches.length){const empty=tag('p','Keine Mails');empty.className='empty';lane.append(empty)}
@@ -1126,6 +1146,16 @@ async function start() {
   document.addEventListener('mailboard:planning',()=>render())
   const toggleItem=toggleCaseItem
   initTabs()
+  const board=el('board'),laneTarget=el<HTMLSelectElement>('laneTarget')
+  const syncLaneJump=()=>{el('laneJump').hidden=!board.clientWidth||board.scrollWidth<=board.clientWidth+1}
+  new ResizeObserver(syncLaneJump).observe(board)
+  new MutationObserver(syncLaneJump).observe(board,{childList:true})
+  laneTarget.onchange=()=>{
+    const lane=Array.from(board.querySelectorAll<HTMLElement>('.lane')).find(node=>node.dataset.status===laneTarget.value)
+    lane?.scrollIntoView({block:'nearest',inline:'start'})
+    lane?.querySelector<HTMLButtonElement>('.column-toggle')?.focus({preventScroll:true})
+    laneTarget.value=''
+  }
   document.addEventListener('mailboard:view',()=>{
     if(currentView()==='board'&&folderHistory.renderOnReturn){
       folderHistory.renderOnReturn=false
@@ -1246,21 +1276,28 @@ async function start() {
   const archiveButton=tag('button','');archiveButton.id='archiveDone';archiveButton.hidden=true;el('workActions').append(archiveButton)
   bindAiBoard(()=>isLive()?mails:[],()=>isLive()?learnerFolders().map(f=>f.path):[])
   const settings=el('aiSettings'),jump=tag('nav',''),parts:Record<string,HTMLElement>={}
-  jump.className='settings-jump';jump.setAttribute('aria-label','Abschnitte der Einstellungen');jump.hidden=true
+  jump.className='settings-jump';jump.setAttribute('aria-label','Abschnitte der Einstellungen')
   for(const [key,title,hint] of [
-    ['outlook','Outlook','Wie das Board mit deinem Postfach umgeht.'],['board','Board','Wie viele Mails das Board zeigt und wann es nachfragt.'],
+    ['outlook','Outlook','Wie das Board mit deinem Postfach umgeht.'],['capacities','Capacities','Verbindung für Vorgänge und Mailnotizen.'],['board','Board','Wie viele Mails das Board zeigt und wann es nachfragt.'],
     ['ki','Lokale KI','Sprachmodell und Embeddings laufen auf deinem Rechner. Mailinhalt geht an kein externes Modell.'],
     ['lernen','Lernen','Woraus das Board Ablagevorschläge lernt und wie gut sie treffen.'],['darstellung','Darstellung','Was auf den Karten zu sehen ist.']
   ] as const) {
     const part=document.createElement('section'),head=tag('h3',title),note=tag('p',hint),body=document.createElement('div')
     part.id='settings-'+key;part.className='settings-part';head.id='settings-'+key+'-title';head.tabIndex=-1;note.className='field-hint';part.setAttribute('aria-labelledby',head.id)
-    part.append(head,note,body);settings.append(part);parts[key]=body
-    const link=tag('button',title);link.type='button';link.onclick=()=>{head.scrollIntoView({block:'start'});head.focus()};jump.append(link)
+    part.hidden=key!=='outlook';part.append(head,note,body);settings.append(part);parts[key]=body
+    const link=tag('button',title);link.type='button';link.setAttribute('aria-controls',part.id)
+    link.setAttribute('aria-pressed',String(!part.hidden))
+    link.onclick=()=>{
+      for(const button of jump.querySelectorAll('button')){
+        const selected=button===link
+        el(button.getAttribute('aria-controls')!).hidden=!selected
+        button.setAttribute('aria-pressed',String(selected))
+      }
+      part.scrollTop=0;head.focus({preventScroll:true})
+    }
+    jump.append(link)
   }
   settings.prepend(jump)
-  const fitJump=()=>{const dialogBox=el<HTMLDialogElement>('settingsDialog');jump.hidden=false;jump.hidden=dialogBox.scrollHeight<=dialogBox.clientHeight+1}
-  el('openSettings').addEventListener('click',()=>setTimeout(fitJump))
-  window.addEventListener('resize',()=>{if(el<HTMLDialogElement>('settingsDialog').open)fitJump()})
   renderAiSettings(parts.ki,()=>isLive()?learnerFolders():[],parts.lernen)
   const prefix=tag('input','');prefix.value=String(getLegacyConfig().status_prefix||'Status: ')
   const setPrefix=async()=>{
@@ -1282,17 +1319,44 @@ async function start() {
   const tokenLabel=tag('label','Capacities-Token');tokenLabel.append(tokenInput)
   const tokenHint=tag('p','Schreibt einen Vorgang als Projekt in Capacities. Fehlt dieser Typ, entsteht eine Seite. Die Checkliste wird zu Aufgaben. Eine Mail wird nur auf Klick zur Notiz, dann mit Text. Hat sich der Text geändert, hängt der nächste Klick einen Nachtrag an. Ein Textfeld Kennung an der Notiz merkt sich die Mail, damit sie wiedergefunden wird. Der Token steht nicht in der Sicherung.')
   tokenHint.className='field-hint'
-  parts.outlook.append(label,labelPrefix,tokenLabel,tokenHint)
-  for(const [key,caption,fallback,min,max,part] of [
-    ['poll_seconds','Aktualisieren · Sekunden',30,0,86400,'outlook'],['inbox_days','Posteingang · Tage',60,0,36500,'board'],['done_days','Erledigt · Tage',14,0,36500,'board'],
-    ['sent_days','Gesendet · Tage',14,0,36500,'board'],['overdue_days','Überfällig ab Werktagen',5,0,36500,'board'],['follow_up_days','Nachfassen-Vorschlag · Tage',5,1,365,'board'],['archive_after_days','Archivierung anbieten ab Tagen',7,0,36500,'board'],['max_items_per_folder','Limit pro Ordner',500,0,5000,'board'],
-    ['preview_chars','Zeichen in der Kartenvorschau',160,0,1500,'darstellung']
+  const tokenDetails=tag('details','')
+  tokenDetails.append(tag('summary','Was wird übertragen?'),tokenHint)
+  parts.outlook.append(label,labelPrefix)
+  parts.capacities.append(tokenLabel,tokenDetails)
+  function boardFieldGroup(title:string) {
+    const fieldset=document.createElement('fieldset')
+    const fields=document.createElement('div')
+    fields.className='settings-field-grid'
+    fieldset.append(tag('legend',title),fields)
+    parts.board.append(fieldset)
+    return fields
+  }
+  const mailScope=boardFieldGroup('Angezeigte Mails')
+  const deadlines=boardFieldGroup('Fristen und Vorschläge')
+  for(const [key,caption,fallback,min,max,group] of [
+    ['poll_seconds','Aktualisieren · Sekunden',30,0,86400,parts.outlook],['inbox_days','Posteingang · Tage',60,0,36500,mailScope],['done_days','Erledigt · Tage',14,0,36500,mailScope],
+    ['sent_days','Gesendet · Tage',14,0,36500,mailScope],['overdue_days','Überfällig ab Werktagen',5,0,36500,deadlines],['follow_up_days','Nachfassen-Vorschlag · Tage',5,1,365,deadlines],['archive_after_days','Archivierung anbieten ab Tagen',7,0,36500,deadlines],['max_items_per_folder','Limit pro Ordner',500,0,5000,mailScope],
+    ['preview_chars','Zeichen in der Kartenvorschau',160,0,1500,parts.darstellung]
   ] as const) {
     const input=document.createElement('input');input.type='number';input.min=String(min);input.max=String(max)
     input.value=String(getLegacyConfig()[key]??fallback)
     input.onchange=()=>{if(input.checkValidity() && Number.isInteger(input.valueAsNumber)){updateConfig({[key]:input.valueAsNumber});render()}}
-    const l=tag('label',caption);l.append(input);parts[part].append(l)
+    const l=tag('label',caption);l.append(input);group.append(l)
   }
+  const zoomInput=document.createElement('input')
+  zoomInput.type='number';zoomInput.min='80';zoomInput.max='160';zoomInput.step='1'
+  zoomInput.value=String(views.getZoom())
+  zoomInput.setAttribute('aria-label','Board-Skalierung in Prozent')
+  zoomInput.onchange=()=>{
+    if(zoomInput.checkValidity() && Number.isInteger(zoomInput.valueAsNumber)){
+      views.setZoom(zoomInput.valueAsNumber)
+      zoomInput.value=String(views.getZoom())
+    }else zoomInput.value=String(views.getZoom())
+  }
+  const zoomLabel=tag('label','Board-Skalierung · Prozent');zoomLabel.append(zoomInput)
+  const zoomHint=tag('p','Vergrößert oder verkleinert die Kartenansicht. Erlaubt sind 80 bis 160 Prozent.')
+  zoomHint.className='field-hint'
+  parts.darstellung.append(zoomLabel,zoomHint)
   for(const [key,caption,min,max,note] of [
     ['case_threshold','Vorgangsvorschlag · Ähnlichkeit ab',0.5,0.99,'Je höher, desto weniger Vorschläge.'],
     ['case_margin','Vorgangsvorschlag · Abstand zum zweitbesten Vorgang',0,0.5,'Je höher, desto eindeutiger muss der Vorschlag sein.']

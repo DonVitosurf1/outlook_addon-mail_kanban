@@ -107,6 +107,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Quiet, directory=root / 'dist
         page.locator('#mail-m4').click()
         similar = page.locator('#similar')
         expect(similar).to_be_visible()
+        similar.locator("summary").click()
         names = similar.locator('button').all_inner_texts()
         assert 'Mahnung offen' not in names and 'Zahlungserinnerung' not in names and names == ['Rechnung Strom', 'Urlaubsplanung ANG-4711'], names
         similar.get_by_role('button', name='Rechnung Strom').click()

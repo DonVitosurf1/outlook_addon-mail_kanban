@@ -66,8 +66,7 @@ export function initCalendar(options:Options){
     box.setAttribute('aria-label',title+' · '+(entries.length===1?'1 Eintrag':entries.length+' Einträge'))
     const list=make('ul')
     for(const entry of entries)list.append(entryNode(entry,today,!day))
-    if(!entries.length)list.append(make('li','–'))
-    box.append(list)
+    if(entries.length){box.classList.add('has-entries');box.append(list)}
     if(day && day>=today && options.canPlan()){
       box.ondragover=e=>{if(e.dataTransfer?.types.includes(MIME)){e.preventDefault();box.classList.add('over')}}
       box.ondragleave=()=>box.classList.remove('over')

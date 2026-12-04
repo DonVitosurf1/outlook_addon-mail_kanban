@@ -48,7 +48,8 @@ def check_triage(page):
     banner = page.get_by_role('region', name='Morgen-Triage')
     expect(banner.get_by_role('heading', name='Heute dran')).to_be_visible()
     expect(page.locator('#search')).to_have_value('')
-    focus = banner.get_by_role('region', name='Tagesfokus')
+    extra = page.locator('#triageExtra')
+    focus = extra.get_by_role('region', name='Tagesfokus')
     expect(focus.get_by_text('Warten überfällig')).to_be_visible()
     expect(focus.get_by_role('button', name='In den Fokus')).to_have_count(1)
     focus.get_by_role('button', name='In den Fokus').click()
@@ -63,9 +64,10 @@ def check_triage(page):
     page.locator('#mail-DEMOSENT1').focus()
     page.keyboard.press('4')
     expect(banner).to_contain_text('Nichts zu tun in diesem Schritt')
-    expect(banner.get_by_text('Ablage prüfen')).to_be_visible()
-    banner.get_by_role('button', name='Erledigt').click()
-    expect(banner.get_by_text('Ablage prüfen')).to_have_count(0)
+    extra.locator('summary').click()
+    expect(extra.get_by_text('Ablage prüfen')).to_be_visible()
+    extra.get_by_role('button', name='Erledigt').click()
+    expect(extra.get_by_text('Ablage prüfen')).to_have_count(0)
 
     banner.get_by_role('button', name='Nächster Schritt').click()
     expect(banner.get_by_role('heading', name='Offen durchgehen')).to_be_visible()
@@ -95,7 +97,7 @@ def check_routine(page):
     d.get_by_role('combobox', name='Rhythmus').select_option('daily')
     d.get_by_role('combobox', name='Verknüpfte Ansicht').select_option('hygiene')
     d.get_by_role('button', name='Routine anlegen').click()
-    expect(d.get_by_text('Täglich · heute fällig · öffnet Warten-Hygiene')).to_be_visible()
+    expect(d.get_by_text('Täglich · heute fällig · öffnet Wartende Mails prüfen')).to_be_visible()
     page.get_by_role('tab', name='Board').click()
 
 

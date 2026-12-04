@@ -149,6 +149,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Quiet, directory=root / 'dist
             # Einstellung: Schwelle 0,95 blendet alle Vorschläge aus.
             page.locator('#moreTools summary').click()
             page.locator('#openSettings').click()
+            page.locator('#settingsDialog').get_by_role('button', name='Lernen', exact=True).click()
             threshold = page.locator('#settings-lernen input[step="0.01"]').first
             assert threshold.input_value() == '0.8'
             threshold.fill('0.95')

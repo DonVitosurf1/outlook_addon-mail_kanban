@@ -34,7 +34,7 @@ import {currentView, showView, viewPanel} from './tabs'
 import {showToast} from './toast'
 import {SETUP_KEY, freshState, initialScopes, isComplete, nextOpen, parseState, progressText, shouldOfferSetup, stepIds, stepInfo,
   type SetupState, type StepId, type StepStatus} from './setup-logic'
-import {element as make, button} from './dom'
+import {element as make, button, outlookConnectionEntry} from './dom'
 
 export type {SetupState, StepId, StepStatus} from './setup-logic'
 /** Ordner aus `outlook_folders`. `parentId` und `rootId` liefert der Outlook-Helfer mit. `count` kommt nur auf Anfrage (`folderCounts`). */
@@ -161,6 +161,7 @@ export function initSetup(host:SetupHost){
     view.replaceChildren(make('h2','Einrichtung'))
     if(!live()){
       view.append(make('p','Die Einrichtung arbeitet mit deinem Outlook-Postfach.'))
+      view.append(outlookConnectionEntry())
       return
     }
     const state=load(),id=state.step,info=stepInfo[id],ai=localAiEnabled()
@@ -185,14 +186,15 @@ export function initSetup(host:SetupHost){
     }
     const body=make('div');body.className='setup-body'
     const status=make('p');status.setAttribute('role','status');status.className='setup-status'
-    section.append(body,status)
+    section.append(body)
     const index=stepIds.indexOf(id)
     const actions=make('div');actions.className='setup-actions'
     actions.append(button('Überspringen',()=>finish(load(),id,'skipped')),
       button('Pausieren',()=>{token++;showView('board',true);showToast('Einrichtung pausiert. Über Werkzeuge → Einrichtung geht es weiter.')}),
       button('Weiter',()=>{const s=load();go(s,stepIds[index+1]??nextOpen(s,id)??id)}))
     actions.lastElementChild!.className='primary'
-    view.append(bar,section,actions)
+    const footer=make('div');footer.className='setup-footer'
+    footer.append(status,actions);view.append(bar,section,footer)
     const fill=renderers.get(id)
     if(!fill)return
     const context:StepContext={id,body,host,ai,state:structuredClone(state),

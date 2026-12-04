@@ -102,7 +102,8 @@ export function renderSimilar(host:HTMLElement,mail:SearchMail&{conversationId?:
       button.title='Von '+m.sender;button.onclick=()=>options.open(m.id)
       item.append(button);list.append(item)
     }
-    const heading=document.createElement('h3');heading.textContent='Ähnliche Mails'
-    host.append(heading,list);host.hidden=false
+    const details=document.createElement('details'),heading=document.createElement('summary')
+    heading.textContent='Ähnliche Mails · '+picked.length
+    details.append(heading,list);host.append(details);host.hidden=false
   },()=>{/* Ohne Ranking gibt es keinen Abschnitt. */})
 }

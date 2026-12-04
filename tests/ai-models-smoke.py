@@ -46,7 +46,7 @@ def models(page, command):
 def open_page(browser, base, ai):
     page = browser.new_page(viewport={'width': 1280, 'height': 900})
     page.add_init_script("localStorage.setItem('board.layout.intro','1')")
-    page.add_init_script('window.AI=' + json.dumps(ai))
+    page.add_init_script('window.AI=' + json.dumps({**ai, 'draftAhead': False}))
     page.add_init_script(LIVE)
     page.goto(base)
     page.locator('#loadInbox').click()
@@ -69,6 +69,7 @@ def run(browser, base):
     page.locator('#moreTools summary').click()
     page.locator('#openSettings').click()
     dialog = page.locator('#settingsDialog')
+    dialog.get_by_role('button', name='Lokale KI', exact=True).click()
     expect(dialog.get_by_label('Modell für Hintergrund', exact=True)).to_have_value('hinter')
     writer = dialog.get_by_label('Modell für Entwürfe', exact=True)
     expect(writer).to_have_value('entwurf')

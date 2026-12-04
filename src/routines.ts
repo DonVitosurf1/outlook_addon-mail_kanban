@@ -72,7 +72,7 @@ export function initRoutines(options:Options){
     const title=make('h2','Routinen');title.id='routinesTitle'
     const intro=make('p','Routinen erinnern an wiederkehrende Arbeit. Eine verpasste Routine bleibt fällig, bis du sie abhakst. Fällige Routinen stehen im Briefing der Morgen-Triage, in Start und im Wochenkalender.')
     const list=make('ul');list.className='planning-list'
-    if(!routines.length)list.append(make('li','Noch keine Routinen angelegt. Beispiel: „Wartende Mails prüfen“, jeden Montag, verknüpft mit der Ansicht „Warten“.'))
+    if(!routines.length)list.append(make('li','Noch keine Routinen angelegt. Beispiel: „Wartende Mails prüfen“, jeden Montag, verknüpft mit der Ansicht „Wartende Mails prüfen“.'))
     for(const routine of routines){
       const state=routineDue(routine,today)
       const item=make('li')
@@ -88,7 +88,7 @@ export function initRoutines(options:Options){
         button('Löschen',()=>{saveRoutines(loadRoutines().filter(r=>r.id!==routine.id));if(editing?.id===routine.id)editing=undefined;render()}))
       item.append(tools);list.append(item)
     }
-    view.replaceChildren(title,intro,list,form())
+    view.replaceChildren(title,...(routines.length?[intro]:[]),list,form())
   }
   // Der Werkzeuge-Eintrag erscheint auch in der Befehlspalette.
   return {open,due:()=>loadRoutines().filter(r=>routineDue(r).due)}

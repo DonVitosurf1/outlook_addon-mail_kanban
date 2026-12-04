@@ -42,6 +42,7 @@ with ThreadingHTTPServer(("127.0.0.1",0),partial(SimpleHTTPRequestHandler,
             with zipfile.ZipFile(result.value.path()) as saved:
                 native=json.loads(saved.read("tauri-board-v1.json"))
                 assert json.loads(native["values"]["kanban-import-v1"])["config.yaml"]==config
+            data.locator("summary",has_text="Wiederherstellung").click()
             data.get_by_role("button",name="Stand vor Import wiederherstellen").click()
             confirm_reload()
             assert page.evaluate("localStorage.getItem('kanban-import-v1')") is None

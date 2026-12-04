@@ -10,7 +10,7 @@ from playwright.sync_api import expect, sync_playwright
 
 
 def open_nav(page):
-    """Schmales Fenster: Die Seitenleiste mit „Bildschirmansicht“ ist eine Schublade hinter „Menü“."""
+    """Schmales Fenster: Die Seitenleiste ist eine Schublade hinter „Menü“."""
     toggle = page.locator("#navToggle")
     if toggle.is_visible() and toggle.get_attribute("aria-expanded") != "true":
         toggle.click()
@@ -35,7 +35,7 @@ def check_board(page, base_url, font_size):
 
     view_trigger = page.locator("#viewMenu summary")
     view_controls = page.locator("#viewControls")
-    expect(view_trigger).to_have_accessible_name("Ansicht")
+    expect(view_trigger).to_have_accessible_name("Filtern und gruppieren")
     expect(view_controls).to_be_hidden()
     view_trigger.focus()
     page.keyboard.press("Enter")
@@ -54,17 +54,15 @@ def check_board(page, base_url, font_size):
     if nav_toggle.is_visible():  # schmales Fenster: die Seitenleiste ist eine Schublade
         nav_toggle.click()
         expect(nav_toggle).to_have_attribute("aria-expanded", "true")
-    desktop_view = page.get_by_role("combobox", name="Bildschirmansicht")
-    expect(desktop_view).to_have_value("laptop")
+    assert page.locator("#displayProfile").count() == 0
     subject = cards.first.locator("strong")
-    laptop_size = subject.evaluate("(el) => parseFloat(getComputedStyle(el).fontSize)")
+    board = page.locator("#board")
     filtered_ids = cards.evaluate_all("(rows) => rows.map(r => r.id)")
-    desktop_view.focus()
-    desktop_view.press("End")
-    expect(desktop_view).to_have_value("monitor")
+    board.focus()
+    page.keyboard.press("Control+=")
     expect(search).to_have_value("Pipettenspitzen")
     assert cards.evaluate_all("(rows) => rows.map(r => r.id)") == filtered_ids
-    assert subject.evaluate("(el) => parseFloat(getComputedStyle(el).fontSize)") > laptop_size
+    expect(board).to_have_css("zoom", "1.1")
     if nav_toggle.is_visible():
         nav_toggle.click()
         expect(nav_toggle).to_have_attribute("aria-expanded", "false")
@@ -76,7 +74,7 @@ def check_board(page, base_url, font_size):
     expect(page.locator("#detail")).to_be_hidden()
 
     page.locator(".card strong").first.evaluate("(n) => n.textContent = 'Pipettenspitzen'.repeat(14)")
-    page.locator("#folders button").last.evaluate("(n) => n.firstChild.textContent = 'Beschaffungsordner'.repeat(7)")
+    page.locator("#folders .folder-name").last.evaluate("(n) => n.textContent = 'Beschaffungsordner'.repeat(7)")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert cards.first.evaluate("(card) => card.scrollWidth <= card.clientWidth + 1")
 
@@ -85,7 +83,7 @@ def check_board(page, base_url, font_size):
     expect(palette).to_be_focused()
     palette.fill("Sicht · VIP")
     page.keyboard.press("Enter")
-    expect(view_trigger).to_have_accessible_name("Ansicht · 1")
+    expect(view_trigger).to_have_accessible_name("Filtern und gruppieren · 1")
     expect(view_controls).to_be_hidden()
     view_trigger.click()
     split_view = view_controls.get_by_role("combobox", name="Benannte Sicht")
@@ -94,7 +92,7 @@ def check_board(page, base_url, font_size):
     page.keyboard.press("Escape")
     expect(view_controls).to_be_hidden()
     expect(view_trigger).to_be_focused()
-    expect(view_trigger).to_have_accessible_name("Ansicht · 1")
+    expect(view_trigger).to_have_accessible_name("Filtern und gruppieren · 1")
     page.keyboard.press("Control+k")
     palette.fill("+++")
     expect(page.locator("#paletteEmpty")).to_be_visible()
@@ -102,14 +100,11 @@ def check_board(page, base_url, font_size):
     expect(page.locator("#palette")).to_be_hidden()
 
     page.reload()
-    open_nav(page)
-    expect(desktop_view).to_have_value("monitor")
-    desktop_view.focus()
-    desktop_view.press("Home")
-    expect(desktop_view).to_have_value("laptop")
+    expect(board).to_have_css("zoom", "1.1")
+    board.focus()
+    page.keyboard.press("Control+0")
     page.reload()
-    open_nav(page)
-    expect(desktop_view).to_have_value("laptop")
+    expect(board).to_have_css("zoom", "1")
     close_nav(page)
     page.evaluate("(size) => document.documentElement.style.fontSize = size", f"{font_size}px")
     trigger = page.locator("#moreTools summary")

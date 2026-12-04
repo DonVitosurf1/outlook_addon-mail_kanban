@@ -1,7 +1,7 @@
 import {localDraftModel} from './ai'
 import {ask, getLegacyConfig, updateConfig} from './data-settings'
 import type {Folder, LiveBoard} from './live'
-import {button} from './dom'
+import {actionRow, button} from './dom'
 
 type Child = Folder & {parentId:string}
 type Proposal = {name:string;subjects:string[]}
@@ -67,7 +67,7 @@ export function openStructure(service:Pick<LiveBoard,'json'|'invoke'|'writeBatch
       const pending=rows.filter(r=>!r.created && r.check.checked)
       if(pending.length) {
         const names=selectedNames(pending.map(r=>r.name.value),existing,created.length)
-        if(!await ask(dialog,'Unter „'+(source.path||source.name)+'“ diese Unterordner anlegen und als Vorschlagsziele speichern? '+names.join(' · ')))return
+        if(!await ask(dialog,'Unter „'+(source.path||source.name)+'“ '+names.length+' Unterordner anlegen und als Vorschlagsziele speichern? '+names.join(' · ')))return
         await service.writeBatch(async()=>{
           for(const [i,name] of names.entries()) {
             status.textContent='Unterordner „'+name+'“ wird angelegt …'
@@ -134,6 +134,6 @@ export function openStructure(service:Pick<LiveBoard,'json'|'invoke'|'writeBatch
   dialog.oncancel=e=>{if(writing)e.preventDefault()}
   dialog.onclose=()=>dialog.remove()
   apply.disabled=true
-  dialog.append(title,status,list,close,apply);document.body.append(dialog);dialog.showModal()
+  dialog.append(title,status,list,actionRow(close,apply));document.body.append(dialog);dialog.showModal()
   void draft()
 }

@@ -1,5 +1,5 @@
 import { archive, isRecord, LEGACY, parseBackup, PREVIOUS, readLegacyConfig, restore, snapshot, type Snapshot } from './backup'
-import {element as make, button as action} from './dom'
+import {actionRow, element as make, button as action} from './dom'
 
 let sampleMode=false
 let sampleOptions:Record<string,unknown>={vip_senders:[]}
@@ -180,18 +180,24 @@ function showSettings(){
     localStorage.setItem(SNIPPETS,JSON.stringify(snippets));refresh(i);status.textContent='Textbaustein gespeichert.'
   })
   const remove=action('Baustein löschen',async()=>{
-    if(list.selectedIndex===snippets.length || !await ask(dialog,'Gewählten Textbaustein löschen?'))return
+    if(list.selectedIndex===snippets.length || !await ask(dialog,'Textbaustein „'+snippets[list.selectedIndex].label+'“ löschen?','Löschen'))return
     snippets.splice(list.selectedIndex,1);localStorage.setItem(SNIPPETS,JSON.stringify(snippets));refresh(0)
   })
-  dialog.append(title,make('h3','Sicherung'),action('ZIP sichern',save),action('ZIP importieren',()=>file.click()),rollback,file,saved,revert,
-    make('h3','Textbausteine'),list,label('Name',name),label('Verwendung',kind),label('Text',body),saveSnippet,remove,status,close)
+  const recovery=make('details')
+  recovery.append(make('summary','Wiederherstellung'),rollback,saved,revert)
+  const deletion=make('details')
+  deletion.append(make('summary','Textbaustein entfernen'),remove)
+  dialog.append(title,make('h3','Sicherung'),actionRow(action('ZIP sichern',save),action('ZIP importieren',()=>file.click())),file,recovery,
+    make('h3','Textbausteine'),list,label('Name',name),label('Verwendung',kind),label('Text',body),saveSnippet,status,deletion,close)
   dialog.addEventListener('close',()=>dialog.remove())
   document.body.append(dialog);dialog.showModal()
 }
 export function ask(parent:HTMLElement,question:string,confirmLabel='Bestätigen'):Promise<boolean>{
   return new Promise(resolve=>{
     const d=make('dialog');d.setAttribute('aria-label',question)
-    d.append(make('p',question),action('Abbrechen',()=>d.close()),action(confirmLabel,()=>d.close('ok')))
+    const actions=actionRow(action('Abbrechen',()=>d.close()),action(confirmLabel,()=>d.close('ok')))
+    actions.classList.add('dialog-actions')
+    d.append(make('p',question),actions)
     d.onclose=()=>{const ok=d.returnValue==='ok';d.remove();resolve(ok)}
     parent.append(d);d.showModal()
   })

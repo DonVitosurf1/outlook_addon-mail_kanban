@@ -32,6 +32,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Quiet, directory=root / 'dist
             # Einstellungen: VIP-Liste.
             page.locator('#moreTools summary').click()
             page.locator('#openSettings').click()
+            page.locator('#settingsDialog').get_by_role('button', name='Board', exact=True).click()
             page.locator('#settingsDialog').get_by_role('button', name='VIP-Liste bearbeiten …').click()
             expect(page.get_by_role('dialog', name='VIP-Absender')).to_be_visible()
             page.keyboard.press('Escape')

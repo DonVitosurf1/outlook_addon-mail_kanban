@@ -34,11 +34,14 @@ function when(stamp:number|undefined){
 }
 
 export function initTriage(options:Options){
-  let active=false, step=0, briefingOpen=true
+  let active=false, step=0, briefingOpen=false
   let saved:ViewState|undefined, undoScope:(()=>void)|undefined
   const banner=make('section');banner.id='triage';banner.className='triage-banner';banner.hidden=true
   banner.setAttribute('aria-label','Morgen-Triage')
   document.getElementById('board')?.before(banner)
+  const extra=make('section');extra.id='triageExtra';extra.hidden=true
+  extra.setAttribute('aria-label','Briefing und Tagesfokus')
+  document.getElementById('board')?.after(extra)
   // Der gelbe Hauptbutton im Kopf startet die Triage oder führt zu ihr zurück.
   const trigger=document.getElementById('triageStart') as HTMLButtonElement|null
   if(trigger)trigger.onclick=()=>start()
@@ -54,7 +57,7 @@ export function initTriage(options:Options){
     return (mail:ViewMail)=>inTriageStep(mail,current,today,overdue)
   }
   function go(next:number){
-    step=next;briefingOpen=step===0
+    step=next;briefingOpen=false
     options.views.setExtraFilter(predicate())
     options.render()
     banner.querySelector<HTMLElement>('h2')?.focus()
@@ -78,7 +81,7 @@ export function initTriage(options:Options){
   function stop(completed:boolean){
     if(!active)return
     if(completed)rememberTriage(options.isLive())
-    active=false;banner.hidden=true;banner.replaceChildren()
+    active=false;banner.hidden=extra.hidden=true;banner.replaceChildren();extra.replaceChildren()
     document.getElementById('board')?.classList.remove('triage-empty')
     options.views.setExtraFilter(undefined)
     if(saved)options.views.restoreView(saved)
@@ -91,7 +94,7 @@ export function initTriage(options:Options){
     const mails=options.getMails(),since=lastTriage(options.isLive())
     const b=briefing(mails,{overdueDays:options.overdueDays(),since,routines:options.routines(),cases:options.cases()})
     const details=make('details');details.className='triage-briefing';details.open=briefingOpen
-    details.ontoggle=()=>{briefingOpen=details.open}
+    details.ontoggle=()=>{if(details.isConnected)briefingOpen=details.open}
     const body=make('div');body.className='triage-briefing-body'
     details.append(make('summary','Briefing'),body)
     const text=make('p',briefingText(b,{since:since?'seit '+stampText(since):undefined}));text.className='triage-briefing-text'
@@ -155,7 +158,7 @@ export function initTriage(options:Options){
   function refresh(){
     syncTrigger()
     if(!active)return
-    const focused=banner.contains(document.activeElement)?(document.activeElement as HTMLElement).textContent:''
+    const focused=(banner.contains(document.activeElement)||extra.contains(document.activeElement))?(document.activeElement as HTMLElement).textContent:''
     const info=triageSteps[step]
     const count=options.getMails().filter(predicate()).length
     const head=make('div');head.className='triage-head'
@@ -169,8 +172,9 @@ export function initTriage(options:Options){
     next.className='primary'
     actions.append(next,button('Triage abbrechen',()=>stop(false)))
     const focus=renderFocus()
-    banner.replaceChildren(head,make('p',info.hint),renderBriefing(),...(focus?[focus]:[]),actions)
-    if(focused)Array.from(banner.querySelectorAll<HTMLElement>('button,summary')).find(n=>n.textContent===focused)?.focus()
+    banner.replaceChildren(head,make('p',info.hint),actions)
+    extra.hidden=false;extra.replaceChildren(renderBriefing(),...(focus?[focus]:[]))
+    if(focused)Array.from(document.querySelectorAll<HTMLElement>('#triage button,#triageExtra :is(button,summary)')).find(n=>n.textContent===focused)?.focus()
   }
 
   // Beim Wechsel zwischen Outlook, Beispielpostfach und Offline beginnt die Triage neu.

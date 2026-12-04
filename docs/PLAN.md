@@ -5,7 +5,7 @@ Fortlaufende Arbeitsliste. Neue Themen kommen als eigener Abschnitt hinzu. Erled
 ## 1. Wartet auf dich
 
 - [ ] **ZIP aus dem Release „aktuell“** herunterladen (Link im README) und starten. GitHub baut es nach jedem Push auf `main`, selbst bauen ist nicht nötig.
-- [ ] **Redesign testen** (PR #1): Laptop- und Zweitmonitor-Ansicht, Tabs, Karten-Pillen, Triage-Banner, Ziersymbole ☀ ☰ ⚙ 📎 ✉ unter Windows mit Segoe UI. Rückmeldungen zu Farben, Abständen und Elementen sammeln.
+- [ ] **Redesign testen** (PR #1): Board-Skalierung, Tabs, Karten-Pillen, Triage-Banner, Ziersymbole ☀ ☰ ⚙ 📎 ✉ unter Windows mit Segoe UI. Rückmeldungen zu Farben, Abständen und Elementen sammeln.
 - [ ] **Windows-Abnahme** nach [WINDOWS-ABNAHME.md](WINDOWS-ABNAHME.md) mit echtem klassischen Outlook.
 - [ ] **Kategorien „Fokus“ und „Vorgang: …“** im echten Postfach prüfen, auch bei verwalteter Hauptkategorienliste.
 - [ ] **LM Studio** mit einem echten Modell ausprobieren (Adresse `http://127.0.0.1:1234`).

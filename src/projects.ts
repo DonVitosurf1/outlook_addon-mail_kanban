@@ -9,7 +9,7 @@ import {MERGED_FOLDER, mergePlan, restoreRules, restoreTargets, retarget, retarg
 import {profileDocument,profileName} from './profile-file'
 import {openStructure} from './structure'
 import {offerUndoSkip} from './undo-ui'
-import {button} from './dom'
+import {actionRow, button} from './dom'
 let liveService:LiveBoard|undefined
 let generation=0
 const trigger=document.getElementById('projectTools') as HTMLButtonElement|null
@@ -391,7 +391,6 @@ async function showTools(){
     all=await request<Folder[]>('outlook_folders')
     folders.replaceChildren(...all.map(f=>new Option(f.path||f.name,f.id)))
     if(id && all.some(f=>f.id===id))folders.value=id
-    controls.disabled=!all.length
     fill()
     status.textContent=all.length+' Ordner geladen.'
   }
@@ -405,16 +404,15 @@ async function showTools(){
     const f=current()!, value=name.value.trim()
     if(!value)throw new Error('Bitte den Namen des neuen Ordners eingeben.')
     if(!await confirmAction('„'+value+'“ unter „'+(f.path||f.name)+'“ anlegen?'))return
-    const created=await request<Receipt>('project_create',{parent:f.id,name:value})
-    changed();await reload(created.id)
+    const created=await createFolder(f.id,value)
+    await reload(created.id)
   }))
   const rename=button('Ordner umbenennen',()=>run(async()=>{
     const f=current()!,value=name.value.trim()
     if(!value||value===f.name)throw new Error('Bitte einen neuen Namen eingeben.')
     if(!await confirmAction('„'+(f.path||f.name)+'“ in „'+value+'“ umbenennen?'))return
-    const receipt=await request<Receipt>('project_rename',{folder:f.id,name:value})
-    await remapFolderHistory(service,all,f,receipt)
-    remember(receipt,f,'rename');await reload(receipt.id)
+    const receipt=await renameFolder(f,value)
+    await reload(receipt.id)
   }))
   const profile=button('Steckbrief speichern',()=>run(async()=>{
     const f=current()!
@@ -458,8 +456,10 @@ async function showTools(){
     })
   })
   folders.onchange=fill
-  controls.append(label('Ordner',folders),board.label,learn.label,archive.label,recursive.label,scopes,label('Neuer Name',name),create,rename,relocate,
-    label('Steckbrief (Markdown)',note),importFile,button('Markdown laden',()=>importFile.click()),exportFile,draft,profile,structure,button('Mails in Zielordner verteilen …',()=>{if(current())distribute(service,current()!,all,changed)}),button('Letzte Projektänderung zurücknehmen',()=>run(async()=>{
+  const section=(title:string)=>{const h=document.createElement('h3');h.textContent=title;return h}
+  controls.append(label('Ordner',folders),section('Ablageziele'),board.label,learn.label,archive.label,recursive.label,scopes)
+  controls.append(section('Ordner bearbeiten'),label('Neuer Name',name),actionRow(create,rename),section('Steckbrief'),
+    label('Steckbrief (Markdown)',note),importFile,actionRow(button('Markdown laden',()=>importFile.click()),exportFile,draft,profile),section('Ordnerstruktur und Verteilung'),actionRow(structure,button('Mails in Zielordner verteilen …',()=>{if(current())distribute(service,current()!,all,changed)})),section('Projektstatus'),actionRow(relocate,button('Letzte Projektänderung zurücknehmen',()=>run(async()=>{
       // Im Schreibstapel wie beim Rückgängig des Boards, damit das Fenster eine laufende Rücknahme nicht abbricht.
       let undone=false
       try{await service.writeBatch(async()=>{undone=await undoProjectIfLatest(0)})}
@@ -472,7 +472,7 @@ async function showTools(){
       }
       if(!undone){status.textContent='Keine Projektänderung zum Zurücknehmen.';return}
       await reload()
-    })))
+    }))))
   d.append(heading,controls,status,button('Schließen',()=>d.close()))
   d.onclose=()=>d.remove();document.body.append(d);d.showModal();await run(()=>reload())
 }

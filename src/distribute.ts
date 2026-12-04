@@ -1,7 +1,7 @@
 import {recordFiling, suggestFolder, type AiMail} from './ai'
 import {ask,getLegacyConfig,readLimits} from './data-settings'
 import {countsAsFiling, type LiveBoard, type Folder} from './live'
-import {button} from './dom'
+import {actionRow, button} from './dom'
 
 type Mail=AiMail & {id:string;folderId:string}
 type Choice = {mail:Mail; target:HTMLSelectElement; check:HTMLInputElement}
@@ -17,6 +17,7 @@ export function distribute(service:Pick<LiveBoard,'json'|'begin'|'move'|'writeBa
     label.append(check,' '+folder.path);field.append(label);return {folder,check}
   })
   const results=document.createElement('div'),text=document.createElement('p')
+  results.className='filing-choices'
   text.setAttribute('role','status')
   let choices:Choice[]=[],version=0,applying=false
   const preview=button('Vorschläge ermitteln',async()=>{
@@ -94,7 +95,7 @@ export function distribute(service:Pick<LiveBoard,'json'|'begin'|'move'|'writeBa
     }
   })
   const close=button('Schließen',()=>d.close())
-  apply.disabled=true;d.append(title,field,preview,results,text,apply,close)
+  apply.disabled=true;d.append(title,field,preview,results,text,actionRow(apply,close))
   d.oncancel=e=>{if(applying)e.preventDefault()};d.onclose=()=>{version++;d.remove()}
   document.body.append(d);d.showModal()
 }

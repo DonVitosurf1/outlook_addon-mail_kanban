@@ -17,7 +17,7 @@ class Quiet(SimpleHTTPRequestHandler):
 
 LIVE = """
 localStorage.setItem('kanban-board-options-v1', JSON.stringify({poll_seconds:0}))
-localStorage.setItem('outlook-kanban-ai-settings-v1',JSON.stringify(window.AI))
+localStorage.setItem('outlook-kanban-ai-settings-v1',JSON.stringify({...window.AI,draftAhead:false}))
 const folders=[{id:'01',name:'Posteingang',path:'',isInbox:true}]
 window.store=[
   {id:'a1',folderId:'01',folder:'Posteingang',status:'Offen',subject:'Angebot Zentrifuge',sender:'Anna',
@@ -69,8 +69,8 @@ def run(browser, base):
     page.locator('#openSettings').click()
     dialog = page.locator('#settingsDialog')
     box = dialog.get_by_role('checkbox', name='Verlauf und Anhänge mitschicken')
-    expect(box).to_be_checked()
     dialog.get_by_role('button', name='Lokale KI', exact=True).click()
+    expect(box).to_be_checked()
     expect(box).to_be_visible()
     shot = os.environ.get('MAILBOARD_SHOT')
     if shot:
@@ -82,6 +82,7 @@ def run(browser, base):
     assert saved['context'] is False, saved
     page.keyboard.press('Escape')
     page.locator('#mail-a1').click()
+    page.locator('#analysis summary').click()
     page.get_by_role('button', name='Mit lokaler KI analysieren').click()
     page.wait_for_function('window.analyses.length===2')
     second = page.evaluate('window.analyses[1]')

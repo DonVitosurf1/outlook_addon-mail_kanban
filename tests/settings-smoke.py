@@ -41,21 +41,27 @@ try:
         page.locator("#moreTools summary").click()
         page.locator("#openSettings").click()
         dialog = page.locator("#settingsDialog")
-        for title in ["Outlook", "Board", "Lokale KI", "Lernen", "Darstellung"]:
+        for title in ["Outlook", "Capacities", "Board", "Lokale KI", "Lernen", "Darstellung"]:
+            dialog.get_by_role("button", name=title, exact=True).click()
             expect(dialog.get_by_role("heading", name=title, exact=True)).to_be_visible()
+            expect(dialog.locator(".settings-part:visible")).to_have_count(1)
+        dialog.get_by_role("button", name="Board", exact=True).click()
         expect(dialog.get_by_role("button", name="VIP-Liste bearbeiten …")).to_have_count(1)
         assert dialog.locator("#settings-board #editVip").count() == 1
         assert dialog.locator("#settings-darstellung").get_by_label("Kompakte Karten").count() == 1
         assert dialog.locator("#settings-lernen").get_by_label("Lernordner stündlich aktualisieren").count() == 1
+        dialog.get_by_role("button", name="Lokale KI", exact=True).click()
         hint = dialog.get_by_label("Geladene Outlook-Mails im Hintergrund analysieren")
         assert "Belastet Rechner" in page.locator("#" + hint.get_attribute("aria-describedby")).inner_text()
         expect(dialog.get_by_role("navigation", name="Abschnitte der Einstellungen")).to_be_visible()
+        dialog.get_by_role("button", name="Capacities", exact=True).click()
         token = dialog.get_by_label("Capacities-Token")
         token.fill("cap-api-test")
         token.dispatch_event("change")
         assert page.evaluate("localStorage.getItem('mailboard-capacities-token-v1')") == "cap-api-test"
         assert "cap-api-test" not in page.evaluate("localStorage.getItem('kanban-board-options-v1')||''")
         # A1: Modellangaben beim Öffnen und nach einem Modellwechsel, nur mit dem Modellnamen.
+        dialog.get_by_role("button", name="Lokale KI", exact=True).click()
         embed_info = page.locator("#" + dialog.get_by_label("Embedding-Modell").get_attribute("aria-describedby"))
         expect(embed_info).to_have_text("600 M · Q8_0 · 32.768 Token · noch nicht geladen")
         chat = dialog.get_by_label("Modell für Hintergrund", exact=True)
@@ -86,6 +92,7 @@ try:
         assert page.evaluate("window.infoArgs.length") - before == 2, page.evaluate("window.infoArgs")
         dialog.get_by_role("navigation").get_by_role("button", name="Darstellung").click()
         expect(dialog.get_by_role("heading", name="Darstellung")).to_be_focused()
+        dialog.get_by_role("button", name="Lokale KI", exact=True).click()
         dialog.get_by_role("button", name="Verbindung testen").click()
         out = dialog.locator("[role=status]").filter(has_text="Antwortzeit")
         expect(out).to_contain_text("Hintergrundmodell: llama3:8b")
@@ -93,7 +100,7 @@ try:
         expect(out).to_contain_text("vorhanden")
         expect(out).to_contain_text(" s")
         # Einstellungen überleben ein erneutes Aufbauen des KI-Bereichs.
-        assert dialog.locator("h3").count() == 5
+        assert dialog.locator("h3").count() == 6
         assert not errors, errors
         page.close()
         demo = browser.new_page(viewport={"width": 1280, "height": 800})

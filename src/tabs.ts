@@ -33,6 +33,9 @@ export function currentView():ViewName{
 /** Wechselt die Ansicht. Andere Module reagieren auf das Ereignis `mailboard:view`. */
 export function showView(name:ViewName,focus=false){
   document.body.dataset.view=name
+  const context=document.getElementById('mailContext')!
+  context.hidden=name==='board'
+  document.getElementById('title')!.textContent=name==='board'?context.textContent:views.find(([key])=>key===name)?.[1]??'Einrichtung'
   // Ohne eigenen Tab bleibt der Board-Tab per Tab-Taste erreichbar, ist aber nicht ausgewählt.
   const reachable=hasTab(name)?name:'board'
   for(const [key] of views){
